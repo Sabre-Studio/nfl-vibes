@@ -91,6 +91,7 @@ function RootComponent() {
   const [signingOut, setSigningOut] = useState(false)
 
   const links = isAdmin ? [...NAV_LINKS, { to: '/admin' as const, label: 'Admin' }] : NAV_LINKS
+  const showAccountLink = isAuthenticated && authMethod === 'better-auth'
   const showClaimBanner = isAuthenticated && authMethod === 'legacy' && pathname !== '/claim'
 
   async function handleSignOut() {
@@ -144,6 +145,14 @@ function RootComponent() {
             </div>
 
             <div className="flex items-center gap-2">
+              {showAccountLink && (
+                <Link
+                  to="/account"
+                  className="text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-ring hidden h-8 items-center rounded-(--ui-radius) px-2.5 text-sm font-medium transition-colors select-none focus-visible:outline-2 focus-visible:outline-offset-2 sm:inline-flex [&.active]:font-bold"
+                >
+                  Account
+                </Link>
+              )}
               {isAuthenticated && (
                 <Button
                   type="button"
@@ -171,6 +180,15 @@ function RootComponent() {
                   {link.label}
                 </Link>
               ))}
+              {showAccountLink && (
+                <Link
+                  to="/account"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-ring inline-flex h-9 items-center rounded-(--ui-radius) px-2 py-1.5 text-base font-normal select-none focus-visible:outline-2 focus-visible:outline-offset-2 [&.active]:font-bold"
+                >
+                  Account
+                </Link>
+              )}
               {isAuthenticated && (
                 <Button
                   type="button"
