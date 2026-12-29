@@ -23,6 +23,7 @@ import { Route as PrototypeMembershipScreensRouteImport } from './routes/prototy
 import { Route as PrototypePhoneScreensRouteImport } from './routes/prototype/phone-screens'
 import { Route as PrototypePickHistoryRouteImport } from './routes/prototype/pick-history'
 import { Route as PrototypeWeeklyScreensRouteImport } from './routes/prototype/weekly-screens'
+import { Route as ResetPasswordTokenRouteImport } from './routes/reset-password/$token'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
 const IndexRoute = IndexRouteImport.update({
@@ -96,6 +97,11 @@ const PrototypeWeeklyScreensRoute = PrototypeWeeklyScreensRouteImport.update({
   path: '/prototype/weekly-screens',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ResetPasswordTokenRoute = ResetPasswordTokenRouteImport.update({
+  id: '/reset-password/$token',
+  path: '/reset-password/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -117,6 +123,7 @@ export interface FileRoutesByFullPath {
   '/prototype/phone-screens': typeof PrototypePhoneScreensRoute
   '/prototype/pick-history': typeof PrototypePickHistoryRoute
   '/prototype/weekly-screens': typeof PrototypeWeeklyScreensRoute
+  '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesByTo {
@@ -134,6 +141,7 @@ export interface FileRoutesByTo {
   '/prototype/phone-screens': typeof PrototypePhoneScreensRoute
   '/prototype/pick-history': typeof PrototypePickHistoryRoute
   '/prototype/weekly-screens': typeof PrototypeWeeklyScreensRoute
+  '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesById {
@@ -152,6 +160,7 @@ export interface FileRoutesById {
   '/prototype/phone-screens': typeof PrototypePhoneScreensRoute
   '/prototype/pick-history': typeof PrototypePickHistoryRoute
   '/prototype/weekly-screens': typeof PrototypeWeeklyScreensRoute
+  '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRouteTypes {
@@ -171,6 +180,7 @@ export interface FileRouteTypes {
     | '/prototype/phone-screens'
     | '/prototype/pick-history'
     | '/prototype/weekly-screens'
+    | '/reset-password/$token'
     | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -188,6 +198,7 @@ export interface FileRouteTypes {
     | '/prototype/phone-screens'
     | '/prototype/pick-history'
     | '/prototype/weekly-screens'
+    | '/reset-password/$token'
     | '/api/auth/$'
   id:
     | '__root__'
@@ -205,6 +216,7 @@ export interface FileRouteTypes {
     | '/prototype/phone-screens'
     | '/prototype/pick-history'
     | '/prototype/weekly-screens'
+    | '/reset-password/$token'
     | '/api/auth/$'
   fileRoutesById: FileRoutesById
 }
@@ -223,6 +235,7 @@ export interface RootRouteChildren {
   PrototypePhoneScreensRoute: typeof PrototypePhoneScreensRoute
   PrototypePickHistoryRoute: typeof PrototypePickHistoryRoute
   PrototypeWeeklyScreensRoute: typeof PrototypeWeeklyScreensRoute
+  ResetPasswordTokenRoute: typeof ResetPasswordTokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
@@ -326,6 +339,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrototypeWeeklyScreensRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reset-password/$token': {
+      id: '/reset-password/$token'
+      path: '/reset-password/$token'
+      fullPath: '/reset-password/$token'
+      preLoaderRoute: typeof ResetPasswordTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -351,6 +371,7 @@ const rootRouteChildren: RootRouteChildren = {
   PrototypePhoneScreensRoute: PrototypePhoneScreensRoute,
   PrototypePickHistoryRoute: PrototypePickHistoryRoute,
   PrototypeWeeklyScreensRoute: PrototypeWeeklyScreensRoute,
+  ResetPasswordTokenRoute: ResetPasswordTokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport
