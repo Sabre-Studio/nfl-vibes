@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as BracketRouteImport } from './routes/bracket'
+import { Route as ClaimRouteImport } from './routes/claim'
 import { Route as HistoryRouteImport } from './routes/history'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PicksRouteImport } from './routes/picks'
@@ -39,6 +40,11 @@ const AdminRoute = AdminRouteImport.update({
 const BracketRoute = BracketRouteImport.update({
   id: '/bracket',
   path: '/bracket',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClaimRoute = ClaimRouteImport.update({
+  id: '/claim',
+  path: '/claim',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HistoryRoute = HistoryRouteImport.update({
@@ -112,6 +118,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/bracket': typeof BracketRoute
+  '/claim': typeof ClaimRoute
   '/history': typeof HistoryRoute
   '/login': typeof LoginRoute
   '/picks': typeof PicksRoute
@@ -130,6 +137,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/bracket': typeof BracketRoute
+  '/claim': typeof ClaimRoute
   '/history': typeof HistoryRoute
   '/login': typeof LoginRoute
   '/picks': typeof PicksRoute
@@ -149,6 +157,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/bracket': typeof BracketRoute
+  '/claim': typeof ClaimRoute
   '/history': typeof HistoryRoute
   '/login': typeof LoginRoute
   '/picks': typeof PicksRoute
@@ -169,6 +178,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/bracket'
+    | '/claim'
     | '/history'
     | '/login'
     | '/picks'
@@ -187,6 +197,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/bracket'
+    | '/claim'
     | '/history'
     | '/login'
     | '/picks'
@@ -205,6 +216,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/bracket'
+    | '/claim'
     | '/history'
     | '/login'
     | '/picks'
@@ -224,6 +236,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
   BracketRoute: typeof BracketRoute
+  ClaimRoute: typeof ClaimRoute
   HistoryRoute: typeof HistoryRoute
   LoginRoute: typeof LoginRoute
   PicksRoute: typeof PicksRoute
@@ -260,6 +273,13 @@ declare module '@tanstack/react-router' {
       path: '/bracket'
       fullPath: '/bracket'
       preLoaderRoute: typeof BracketRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/claim': {
+      id: '/claim'
+      path: '/claim'
+      fullPath: '/claim'
+      preLoaderRoute: typeof ClaimRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/history': {
@@ -360,6 +380,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
   BracketRoute: BracketRoute,
+  ClaimRoute: ClaimRoute,
   HistoryRoute: HistoryRoute,
   LoginRoute: LoginRoute,
   PicksRoute: PicksRoute,

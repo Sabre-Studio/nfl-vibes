@@ -5,12 +5,13 @@ import {
   Scripts,
   Link,
   createRootRouteWithContext,
+  useLocation,
   useRouter,
 } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { Button } from '@ui-sdk/react/button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
-import { LogOut, Menu, X } from 'lucide-react'
+import { ArrowRight, LogOut, Menu, ShieldCheck, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 
 import { useNflDevtoolsBridge } from '@/components/devtools/use-nfl-devtools'
@@ -83,12 +84,14 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
 
 function RootComponent() {
   useNflDevtoolsBridge()
-  const { isAuthenticated, isAdmin } = Route.useLoaderData()
+  const { isAuthenticated, isAdmin, authMethod } = Route.useLoaderData()
+  const pathname = useLocation({ select: (location) => location.pathname })
   const router = useRouter()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
 
   const links = isAdmin ? [...NAV_LINKS, { to: '/admin' as const, label: 'Admin' }] : NAV_LINKS
+  const showClaimBanner = isAuthenticated && authMethod === 'legacy' && pathname !== '/claim'
 
   async function handleSignOut() {
     if (signingOut) return
@@ -183,6 +186,32 @@ function RootComponent() {
           </CollapsiblePanel>
         </Collapsible>
       </nav>
+      {showClaimBanner && (
+        <div
+          role="region"
+          aria-label="Sign-in setup"
+          className="border-border bg-muted/60 text-foreground border-b px-4 py-2.5 sm:px-8"
+        >
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 text-sm">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <ShieldCheck className="text-primary size-4 shrink-0" aria-hidden="true" />
+              <p className="text-foreground leading-snug">
+                Set up your email, Username, and password to keep access on any device.{' '}
+                <span className="text-muted-foreground hidden sm:inline">
+                  Your Picks and League history stay intact.
+                </span>
+              </p>
+            </div>
+            <Link
+              to="/claim"
+              className="bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-ring inline-flex h-8 shrink-0 items-center gap-1.5 rounded-(--ui-radius) px-3 text-xs font-semibold tracking-wide uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              <span>Set up sign-in</span>
+              <ArrowRight className="size-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
+      )}
       <Outlet />
     </RootDocument>
   )
