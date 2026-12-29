@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
+import { createFileRoute, redirect, useNavigate, useRouter } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { createDrawerController, DrawerTrigger } from '@ui-sdk/react/drawer'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
@@ -32,6 +32,7 @@ import { z } from 'zod'
 import { AdminReplacedPencil } from '@/components/admin-replaced-pencil'
 import { BracketSlotHistoryDrawer } from '@/components/bracket-compare-sheet'
 import { readRequestAuth } from '@/lib/auth-cookie'
+import { buildLoginRedirectTarget } from '@/lib/auth-helpers'
 import {
   loadProjectedBracket,
   saveBracketPick,
@@ -94,10 +95,18 @@ const saveBracketPickServerFn = createServerFn({ method: 'POST' })
 export const Route = createFileRoute('/bracket')({
   validateSearch: bracketSearchSchema,
   loaderDeps: ({ search }) => ({ playerId: search.player, opponentId: search.opponent }),
-  loader: async ({ deps }) => {
-    return loadBracketServerFn({
+  loader: async ({ deps, location }) => {
+    const result = await loadBracketServerFn({
       data: { playerId: deps.playerId, opponentId: deps.opponentId },
     })
+    if (result.status === 'unauthorized') {
+      const target = buildLoginRedirectTarget(location)
+      throw redirect({
+        to: '/login',
+        search: target ? { redirect: target } : {},
+      })
+    }
+    return result
   },
   component: BracketRouteComponent,
 })
@@ -1568,25 +1577,6 @@ function BracketRouteComponent() {
   if (prevUrlMode !== urlMode) {
     setPrevUrlMode(urlMode)
     setMode(urlMode)
-  }
-
-  if (data.status === 'unauthorized') {
-    return (
-      <main className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-md flex-col px-5 py-8 sm:justify-center">
-        <section className="border-border bg-card text-card-foreground border p-6 text-center sm:p-8">
-          <p className="text-muted-foreground font-mono text-xs font-semibold tracking-[0.16em] uppercase">
-            Private League
-          </p>
-          <h1 className="text-foreground mt-2 text-2xl font-black tracking-tight uppercase">
-            Invite Link required
-          </h1>
-          <p className="text-muted-foreground mt-4 text-sm leading-relaxed">
-            Open your personal Invite Link from your League&apos;s Owner to enter this League on
-            this browser.
-          </p>
-        </section>
-      </main>
-    )
   }
 
   return (

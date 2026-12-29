@@ -5,24 +5,31 @@ import {
   Scripts,
   Link,
   createRootRouteWithContext,
+  useRouter,
 } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
+import { Button } from '@ui-sdk/react/button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
-import { Menu, X } from 'lucide-react'
+import { LogOut, Menu, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 
 import { useNflDevtoolsBridge } from '@/components/devtools/use-nfl-devtools'
 import { Providers } from '@/components/providers'
 import { ThemeToggle } from '@/components/theme-toggle'
-import { loadAdminSession } from '@/lib/admin-picks'
-import { readRequestAuth } from '@/lib/auth-cookie'
+import { loadNavSessionStatus, signOutUser } from '@/lib/auth-actions'
+import { clearAuthCookie, readRequestAuth } from '@/lib/auth-cookie'
 import { db } from '@/lib/db'
 
 import appCss from '../index.css?url'
 
-const loadNavAdminStatus = createServerFn({ method: 'GET' }).handler(async () => {
-  const session = await loadAdminSession(db, readRequestAuth())
-  return { isAdmin: session.status === 'admin' }
+const loadNavSessionStatusServerFn = createServerFn({ method: 'GET' }).handler(async () => {
+  return loadNavSessionStatus(db, readRequestAuth())
+})
+
+const signOutServerFn = createServerFn({ method: 'POST' }).handler(async () => {
+  return signOutUser(db, readRequestAuth(), {
+    clearLegacyCookie: clearAuthCookie,
+  })
 })
 
 const NAV_LINKS = [
@@ -36,7 +43,7 @@ const NAV_LINKS = [
 export const Route = createRootRouteWithContext<{
   queryClient: QueryClient
 }>()({
-  loader: async () => loadNavAdminStatus(),
+  loader: async () => loadNavSessionStatusServerFn(),
   head: () => ({
     meta: [
       {
@@ -76,10 +83,25 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
 
 function RootComponent() {
   useNflDevtoolsBridge()
-  const { isAdmin } = Route.useLoaderData()
+  const { isAuthenticated, isAdmin } = Route.useLoaderData()
+  const router = useRouter()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
 
   const links = isAdmin ? [...NAV_LINKS, { to: '/admin' as const, label: 'Admin' }] : NAV_LINKS
+
+  async function handleSignOut() {
+    if (signingOut) return
+    setSigningOut(true)
+    setMobileMenuOpen(false)
+    try {
+      await signOutServerFn()
+      await router.invalidate()
+      await router.navigate({ to: '/login' })
+    } finally {
+      setSigningOut(false)
+    }
+  }
 
   return (
     <RootDocument>
@@ -118,7 +140,20 @@ function RootComponent() {
               ))}
             </div>
 
-            <ThemeToggle />
+            <div className="flex items-center gap-2">
+              {isAuthenticated && (
+                <Button
+                  type="button"
+                  disabled={signingOut}
+                  onClick={() => void handleSignOut()}
+                  className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-ring hidden h-8 items-center gap-1.5 rounded-(--ui-radius) px-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 data-disabled:opacity-60 sm:inline-flex"
+                >
+                  <LogOut className="size-4" aria-hidden="true" />
+                  <span>{signingOut ? 'Signing out…' : 'Sign out'}</span>
+                </Button>
+              )}
+              <ThemeToggle />
+            </div>
           </div>
 
           <CollapsiblePanel className="bg-background border-border absolute inset-x-0 top-full z-40 border-b px-4 py-2 shadow-lg sm:hidden">
@@ -133,6 +168,17 @@ function RootComponent() {
                   {link.label}
                 </Link>
               ))}
+              {isAuthenticated && (
+                <Button
+                  type="button"
+                  disabled={signingOut}
+                  onClick={() => void handleSignOut()}
+                  className="text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-ring mt-1 inline-flex h-9 items-center gap-2 rounded-(--ui-radius) border-t px-2 pt-2 pb-1.5 text-left text-base font-normal focus-visible:outline-2 focus-visible:outline-offset-2 data-disabled:opacity-60"
+                >
+                  <LogOut className="size-4" aria-hidden="true" />
+                  <span>{signingOut ? 'Signing out…' : 'Sign out'}</span>
+                </Button>
+              )}
             </div>
           </CollapsiblePanel>
         </Collapsible>

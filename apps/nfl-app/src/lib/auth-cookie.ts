@@ -1,4 +1,5 @@
 import {
+  deleteCookie,
   getCookie,
   getRequestHeaders,
   getRequestProtocol,
@@ -33,4 +34,14 @@ export function readRequestAuth(): { headers: Headers; authCookie: string | unde
 export function writeAuthCookie(token: string): void {
   const secure = getRequestProtocol() === 'https' || process.env.NODE_ENV === 'production'
   setCookie(AUTH_COOKIE_NAME, token, buildAuthCookieOptions(secure))
+}
+
+export function clearAuthCookie(): void {
+  const secure = getRequestProtocol() === 'https' || process.env.NODE_ENV === 'production'
+  deleteCookie(AUTH_COOKIE_NAME, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    secure,
+  })
 }

@@ -4,7 +4,7 @@ import type { AuthInstance } from './auth'
 import { sha256Hex } from './invite-token'
 import getLegacySessionUser from './queries/get-legacy-session-user.sql'
 
-const LEGACY_AUTH_COOKIE_NAME = 'nfl_vibes_auth'
+export const LEGACY_AUTH_COOKIE_NAME = 'nfl_vibes_auth'
 
 export type AuthMethod = 'better-auth' | 'legacy'
 
@@ -37,7 +37,10 @@ export function normalizeSessionAuthInput(input: SessionAuthArg): SessionAuthInp
   return input ?? {}
 }
 
-function readCookieFromHeaders(headers: Headers | undefined, name: string): string | undefined {
+export function readCookieFromHeaders(
+  headers: Headers | undefined,
+  name: string,
+): string | undefined {
   const cookieHeader = headers?.get('cookie')
   if (!cookieHeader) return undefined
 

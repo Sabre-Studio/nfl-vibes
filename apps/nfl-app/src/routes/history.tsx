@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import { Toggle, ToggleGroup } from '@ui-sdk/react/toggle'
@@ -15,6 +15,7 @@ import { useState } from 'react'
 import { z } from 'zod'
 
 import { readRequestAuth } from '@/lib/auth-cookie'
+import { buildLoginRedirectTarget } from '@/lib/auth-helpers'
 import { db } from '@/lib/db'
 import {
   formatPickHistoryTimestamp,
@@ -49,8 +50,16 @@ const loadPickHistoryServerFn = createServerFn({ method: 'GET' })
 export const Route = createFileRoute('/history')({
   validateSearch: historySearchSchema,
   loaderDeps: ({ search }) => ({ playerId: search.player }),
-  loader: async ({ deps }) => {
-    return loadPickHistoryServerFn({ data: { playerId: deps.playerId } })
+  loader: async ({ deps, location }) => {
+    const result = await loadPickHistoryServerFn({ data: { playerId: deps.playerId } })
+    if (result.status === 'unauthorized') {
+      const target = buildLoginRedirectTarget(location)
+      throw redirect({
+        to: '/login',
+        search: target ? { redirect: target } : {},
+      })
+    }
+    return result
   },
   component: PickHistoryRouteComponent,
 })
@@ -534,19 +543,6 @@ function PickHistoryView({
 function PickHistoryRouteComponent() {
   const data = Route.useLoaderData()
   const navigate = useNavigate({ from: '/history' })
-
-  if (data.status === 'unauthorized') {
-    return (
-      <main className="mx-auto max-w-xl px-4 py-12">
-        <section className="border-border bg-card border p-6">
-          <h1 className="font-heading text-foreground text-xl font-bold uppercase">Pick History</h1>
-          <p className="text-muted-foreground mt-2 text-sm">
-            Open your personal Invite Link to enter your League and explore Pick History.
-          </p>
-        </section>
-      </main>
-    )
-  }
 
   return (
     <PickHistoryView
