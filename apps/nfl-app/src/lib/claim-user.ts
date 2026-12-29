@@ -1,6 +1,7 @@
 import type { Client, Transaction } from '@libsql/client'
 
 import type { AuthInstance } from './auth'
+import { errorMatches, MAX_BUSY_RETRIES } from './pick-write-utils'
 import clearUserInviteTokens from './queries/clear-user-invite-tokens.sql'
 import deleteUserLegacySessions from './queries/delete-user-legacy-sessions.sql'
 import findUserByEmail from './queries/find-user-by-email.sql'
@@ -18,7 +19,6 @@ export const MAX_PASSWORD_LENGTH = 128
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const USERNAME_PATTERN = /^[a-zA-Z0-9_.]+$/
 const MAX_EMAIL_LENGTH = 254
-const MAX_BUSY_RETRIES = 6
 
 export type ClaimField = 'displayName' | 'email' | 'username' | 'password'
 
@@ -165,15 +165,6 @@ export function validateClaimInput(input: {
   }
 }
 
-function errorMatches(error: unknown, pattern: RegExp): boolean {
-  let current: unknown = error
-  while (current instanceof Error) {
-    if (pattern.test(current.message)) return true
-    current = (current as Error & { cause?: unknown }).cause
-  }
-  return false
-}
-
 export async function claimUserCredentials<TFailure = never>(
   db: Client,
   authInstance: AuthInstance,
@@ -224,7 +215,7 @@ export async function claimUserCredentials<TFailure = never>(
         await tx.rollback()
         return {
           status: 'already_claimed',
-          message: 'This account has already been claimed. Sign in instead.',
+          message: 'This User has already been claimed. Sign in instead.',
         }
       }
 

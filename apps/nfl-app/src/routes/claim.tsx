@@ -30,6 +30,8 @@ function formatClaimError(errorCode: string | undefined): string | null {
       return 'That Discord account is already linked to another Player.'
     case 'discord_email_taken':
       return 'The email address on your Discord account is already in use by another Player.'
+    case 'discord_cancelled':
+      return 'Discord sign-in was cancelled. You can try again or use email and password.'
     case 'discord_claim_expired':
       return 'Your Discord sign-in session expired. Please try again.'
     case 'discord_claim_failed':

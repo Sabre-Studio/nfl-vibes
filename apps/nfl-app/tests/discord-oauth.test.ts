@@ -10,8 +10,10 @@ import { loadAdminSession } from '../src/lib/admin-picks'
 import { createAuth, type AuthInstance } from '../src/lib/auth'
 import { AUTH_COOKIE_NAME } from '../src/lib/auth-cookie'
 import {
+  cancelDiscordClaim,
   completeDiscordClaim,
   DISCORD_CLAIM_NONCE_COOKIE_NAME,
+  resolveCallbackOrigin,
   startInAppDiscordClaim,
   startInviteDiscordClaim,
 } from '../src/lib/discord-claim'
@@ -678,5 +680,118 @@ describe('Invite-gated Discord claiming (Invite Link and In-App)', () => {
       `SELECT invite_token_hash FROM player WHERE id = 'lg-1:u-jesse'`,
     )
     expect(jessePlayer.rows[0]!.invite_token_hash).toBe(invite.secretHash)
+  })
+
+  test('resolveCallbackOrigin derives origin from proxy headers behind TLS-terminating reverse proxies', () => {
+    const proxiedReq = new Request(
+      'http://127.0.0.1:3000/api/auth/claim/discord/callback?code=abc&state=xyz',
+      {
+        headers: {
+          'x-forwarded-proto': 'https',
+          'x-forwarded-host': 'nfl.example.com',
+          host: '127.0.0.1:3000',
+        },
+      },
+    )
+    expect(resolveCallbackOrigin(proxiedReq)).toBe('https://nfl.example.com')
+
+    const multiHopReq = new Request(
+      'http://127.0.0.1:3000/api/auth/claim/discord/callback?code=abc&state=xyz',
+      {
+        headers: {
+          'x-forwarded-proto': 'https, http',
+          'x-forwarded-host': 'nfl.example.com, internal.proxy',
+        },
+      },
+    )
+    expect(resolveCallbackOrigin(multiHopReq)).toBe('https://nfl.example.com')
+
+    const originHeaderReq = new Request(
+      'http://127.0.0.1:3000/api/auth/claim/discord/callback?code=abc&state=xyz',
+      {
+        headers: {
+          origin: 'https://origin.example.com',
+        },
+      },
+    )
+    expect(resolveCallbackOrigin(originHeaderReq)).toBe('https://origin.example.com')
+
+    const directReq = new Request(
+      'http://localhost:3000/api/auth/claim/discord/callback?code=abc&state=xyz',
+    )
+    expect(resolveCallbackOrigin(directReq)).toBe('http://localhost:3000')
+  })
+
+  test('cancelDiscordClaim consumes verification row and routes in-app cancel to /claim?error=discord_cancelled', async () => {
+    const legacyToken = await createLegacySession(db, 'u-jesse', 'legacy-cancel-token-123')
+
+    const start = await startInAppDiscordClaim(
+      db,
+      { authCookie: legacyToken, authInstance: auth },
+      {
+        origin: 'https://nfl.example.com',
+        now: 1_760_000_000,
+        discordClientId: TEST_DISCORD_CLIENT_ID,
+      },
+    )
+    expect(start.status).toBe('ok')
+    if (start.status !== 'ok') return
+
+    const state = new URL(start.authorizeUrl).searchParams.get('state')!
+    expect(state).toBeTruthy()
+
+    const beforeRows = await db.execute(`SELECT id FROM verification`)
+    expect(beforeRows.rows).toHaveLength(1)
+
+    const cancelled = await cancelDiscordClaim(db, {
+      state,
+      legacyAuthCookie: legacyToken,
+    })
+    expect(cancelled).toEqual({
+      kind: 'in-app',
+      redirectTo: '/claim?error=discord_cancelled',
+    })
+
+    // Verification row was consumed so it does not linger.
+    const afterRows = await db.execute(`SELECT id FROM verification`)
+    expect(afterRows.rows).toHaveLength(0)
+
+    // Even if state is missing, a visitor with a legacy auth cookie still routes to /claim.
+    const missingStateWithLegacy = await cancelDiscordClaim(db, {
+      state: null,
+      legacyAuthCookie: legacyToken,
+    })
+    expect(missingStateWithLegacy).toEqual({
+      kind: null,
+      redirectTo: '/claim?error=discord_cancelled',
+    })
+
+    // Invite cancel without legacy cookie routes to /login?error=discord_cancelled.
+    const invite = await createInviteToken('lg-1:u-jesse')
+    await db.execute({
+      sql: `UPDATE player SET invite_token_hash = ? WHERE id = 'lg-1:u-jesse'`,
+      args: [invite.secretHash],
+    })
+    const inviteStart = await startInviteDiscordClaim(db, {
+      rawToken: invite.token,
+      displayName: 'Jesse',
+      origin: 'https://nfl.example.com',
+      now: 1_760_000_000,
+      discordClientId: TEST_DISCORD_CLIENT_ID,
+    })
+    expect(inviteStart.status).toBe('ok')
+    if (inviteStart.status !== 'ok') return
+    const inviteState = new URL(inviteStart.authorizeUrl).searchParams.get('state')!
+
+    const inviteCancelled = await cancelDiscordClaim(db, {
+      state: inviteState,
+      legacyAuthCookie: undefined,
+    })
+    expect(inviteCancelled).toEqual({
+      kind: 'invite',
+      redirectTo: '/login?error=discord_cancelled',
+    })
+    const afterInviteRows = await db.execute(`SELECT id FROM verification`)
+    expect(afterInviteRows.rows).toHaveLength(0)
   })
 })

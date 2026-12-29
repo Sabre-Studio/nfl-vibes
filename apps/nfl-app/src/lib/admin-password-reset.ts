@@ -35,6 +35,7 @@ export type GeneratePasswordResetLinkResult =
   | { status: 'unauthorized' }
   | { status: 'not_found' }
   | { status: 'unclaimed' }
+  | { status: 'no_identifier'; message: string }
   | {
       status: 'ok'
       resetPath: string
@@ -108,6 +109,13 @@ export async function generateAdminPasswordResetLink(
   }
   if (!target.is_claimed) {
     return { status: 'unclaimed' }
+  }
+  if (!target.email && !target.username) {
+    return {
+      status: 'no_identifier',
+      message:
+        'This User has no email or Username on file, so a password reset link cannot be used to sign in.',
+    }
   }
 
   const rawToken = generateRandomSecret(32)

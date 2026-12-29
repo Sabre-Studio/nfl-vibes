@@ -31,8 +31,10 @@ import { z } from 'zod'
 
 import { AdminReplacedPencil } from '@/components/admin-replaced-pencil'
 import { BracketSlotHistoryDrawer } from '@/components/bracket-compare-sheet'
+import { NoLeagueMembershipCard } from '@/components/no-league-membership-card'
 import { readRequestAuth } from '@/lib/auth-cookie'
 import { buildLoginRedirectTarget } from '@/lib/auth-helpers'
+import { resolveAuthSession } from '@/lib/auth-session'
 import {
   loadProjectedBracket,
   saveBracketPick,
@@ -66,11 +68,23 @@ const loadBracketServerFn = createServerFn({ method: 'GET' })
       .parse(input),
   )
   .handler(async ({ data }) => {
-    return loadProjectedBracket(db, {
-      ...readRequestAuth(),
+    const auth = readRequestAuth()
+    const result = await loadProjectedBracket(db, {
+      ...auth,
       playerId: data.playerId,
       opponentId: data.opponentId,
     })
+    if (result.status === 'unauthorized') {
+      const session = await resolveAuthSession(db, auth)
+      if (session.status === 'authenticated') {
+        return {
+          status: 'no_league' as const,
+          displayName: session.user.displayName,
+          isAdmin: session.user.isAdmin,
+        }
+      }
+    }
+    return result
   })
 
 const saveBracketPickServerFn = createServerFn({ method: 'POST' })
@@ -1577,6 +1591,10 @@ function BracketRouteComponent() {
   if (prevUrlMode !== urlMode) {
     setPrevUrlMode(urlMode)
     setMode(urlMode)
+  }
+
+  if (data.status === 'no_league') {
+    return <NoLeagueMembershipCard displayName={data.displayName} isAdmin={data.isAdmin} />
   }
 
   return (

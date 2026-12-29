@@ -143,6 +143,29 @@ function normalizeOrigin(origin: string): string {
   return origin.replace(/\/+$/, '')
 }
 
+export function resolveCallbackOrigin(request: Request): string {
+  const url = new URL(request.url)
+  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim()
+  const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim()
+  if (forwardedHost) {
+    const protocol = forwardedProto || url.protocol.replace(/:$/, '') || 'http'
+    return `${protocol}://${forwardedHost}`
+  }
+
+  const originHeader = request.headers.get('origin')?.trim()
+  if (originHeader && originHeader !== 'null') {
+    return originHeader
+  }
+
+  const host = request.headers.get('host')?.trim()
+  if (host) {
+    const protocol = forwardedProto || url.protocol.replace(/:$/, '') || 'http'
+    return `${protocol}://${host}`
+  }
+
+  return url.origin
+}
+
 function buildCallbackUrl(origin: string): string {
   return `${normalizeOrigin(origin)}${DISCORD_CLAIM_CALLBACK_PATH}`
 }
@@ -413,13 +436,13 @@ export async function startInAppDiscordClaim(
   if (resolved.status === 'unauthenticated') {
     return {
       status: 'unauthenticated',
-      message: 'You must be signed in to claim your account.',
+      message: 'You must be signed in to claim your identity.',
     }
   }
   if (resolved.authMethod !== 'legacy') {
     return {
       status: 'already_claimed',
-      message: 'This account has already been claimed.',
+      message: 'This User has already been claimed.',
     }
   }
 
@@ -526,6 +549,62 @@ async function consumeClaimVerification(
     }
   }
   return { ok: false, status: 'invalid_state' }
+}
+
+export async function cancelDiscordClaim(
+  db: Client,
+  input: {
+    state: string | null | undefined
+    legacyAuthCookie?: string | null | undefined
+  },
+): Promise<{
+  kind: DiscordClaimKind | null
+  redirectTo: string
+}> {
+  let kind: DiscordClaimKind | null = null
+
+  if (input.state) {
+    const identifier = await buildClaimIdentifier(input.state)
+    for (let attempt = 0; attempt <= MAX_BUSY_RETRIES; attempt++) {
+      let tx: Transaction | null = null
+      try {
+        tx = await db.transaction('write')
+        const verification = await getVerificationByIdentifier.run(tx, { identifier })
+        if (!verification) {
+          await tx.rollback()
+          break
+        }
+        const payload = parseStoredPayload(verification.value)
+        if (payload) {
+          kind = payload.kind
+        }
+        await deleteVerificationById.run(tx, { id: verification.id })
+        await tx.commit()
+        break
+      } catch (error) {
+        if (tx && !tx.closed) {
+          await tx.rollback().catch(() => {})
+        }
+        if (
+          errorMatches(
+            error,
+            /SQLITE_BUSY|database is locked|cannot start a transaction within a transaction/i,
+          ) &&
+          attempt < MAX_BUSY_RETRIES
+        ) {
+          await new Promise((resolve) => setTimeout(resolve, 15 * (attempt + 1)))
+          continue
+        }
+        throw error
+      }
+    }
+  }
+
+  const redirectPath = kind === 'in-app' || Boolean(input.legacyAuthCookie) ? '/claim' : '/login'
+  return {
+    kind,
+    redirectTo: `${redirectPath}?error=discord_cancelled`,
+  }
 }
 
 export async function completeDiscordClaim(
@@ -681,7 +760,7 @@ export async function completeDiscordClaim(
         return {
           status: 'already_claimed',
           kind: payload.kind,
-          message: 'This account could not be found.',
+          message: 'This User could not be found.',
         }
       }
       if (userState.is_claimed) {
@@ -689,7 +768,7 @@ export async function completeDiscordClaim(
         return {
           status: 'already_claimed',
           kind: payload.kind,
-          message: 'This account has already been claimed. Sign in instead.',
+          message: 'This User has already been claimed. Sign in instead.',
         }
       }
 
