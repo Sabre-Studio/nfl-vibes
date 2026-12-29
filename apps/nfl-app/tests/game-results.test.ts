@@ -8,10 +8,9 @@ import type { Client } from '@libsql/client'
 
 import { loadProjectedBracket } from '../src/lib/bracket'
 import { writeGameResults } from '../src/lib/game-results'
-import { enterViaInvite } from '../src/lib/invite-entry'
 import { sha256Hex } from '../src/lib/invite-token'
 import { loadLeagueLeaderboard } from '../src/lib/leaderboard'
-import { pushSchema, seedLaunchFixture } from './helpers/db-fixture'
+import { createTestLegacySession, pushSchema, seedLaunchFixture } from './helpers/db-fixture'
 
 const epoch = (iso: string) => Math.floor(Date.parse(iso) / 1000)
 
@@ -154,18 +153,9 @@ afterAll(() => {
 })
 
 beforeEach(async () => {
-  const { vicInvite } = await seedLaunchFixture(db)
+  await seedLaunchFixture(db)
   await seedResultFixture(db)
-
-  const vicEnter = await enterViaInvite(db, {
-    rawToken: vicInvite.token,
-    displayName: 'Vic',
-    authCookie: undefined,
-  })
-  if (vicEnter.status !== 'entered' || !vicEnter.setAuthCookie) {
-    throw new Error('failed to enter vic')
-  }
-  vicToken = vicEnter.setAuthCookie
+  vicToken = await createTestLegacySession(db, 'u-vic')
 })
 
 describe('shared Game Result choke point: validation, concurrency, and global grading', () => {

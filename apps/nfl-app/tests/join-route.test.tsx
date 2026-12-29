@@ -5,13 +5,17 @@ import { join } from 'node:path'
 
 import { createClient, type Client } from '@libsql/client'
 
-import { AUTH_COOKIE_NAME, buildAuthCookieOptions } from '../src/lib/auth-cookie'
+import { createAuth, type AuthInstance } from '../src/lib/auth'
 import { handleJoinLoad, handleJoinSubmit } from '../src/lib/join-handlers'
 import { loadLeagueSession } from '../src/lib/league-session'
 import { pushSchema, seedLaunchFixture } from './helpers/db-fixture'
 
+const TEST_SECRET = 'test-better-auth-secret-minimum-32-chars-long'
+const TEST_BASE_URL = 'http://localhost:3000'
+
 let tmpDir: string
 let client: Client
+let auth: AuthInstance
 
 describe('join route behavior', () => {
   beforeAll(async () => {
@@ -19,6 +23,11 @@ describe('join route behavior', () => {
     const url = `file:${join(tmpDir, 'join-route.db')}`
     await pushSchema(url)
     client = createClient({ url })
+    auth = createAuth(client, {
+      baseURL: TEST_BASE_URL,
+      secret: TEST_SECRET,
+      includeTanStackCookies: false,
+    })
   }, 120_000)
 
   afterAll(() => {
@@ -30,11 +39,11 @@ describe('join route behavior', () => {
     await seedLaunchFixture(client)
   })
 
-  test('full route flow: phone and computer can both enter via the same Invite Link and stay signed in', async () => {
+  test('full route flow: claiming via Invite Link issues Better Auth session, clears legacy cookie, redirects same browser, and invalidates link for other browsers', async () => {
     const { jesseInvite } = await seedLaunchFixture(client)
 
-    const phoneLoad = await handleJoinLoad(client, jesseInvite.token, undefined)
-    expect(phoneLoad).toEqual({
+    const initialLoad = await handleJoinLoad(client, jesseInvite.token, { authInstance: auth })
+    expect(initialLoad).toEqual({
       kind: 'render',
       state: {
         status: 'fresh',
@@ -46,74 +55,61 @@ describe('join route behavior', () => {
       },
     })
 
-    const phoneCookies = new Map<
-      string,
-      { value: string; options: ReturnType<typeof buildAuthCookieOptions> }
-    >()
-    const phoneSubmit = await handleJoinSubmit(
+    let issuedCookieHeader = ''
+    let clearedLegacyCookie = false
+    const submitResult = await handleJoinSubmit(
       client,
-      { token: jesseInvite.token, displayName: 'Jesse' },
       {
-        getAuthCookie: () => phoneCookies.get(AUTH_COOKIE_NAME)?.value,
-        setAuthCookie: (value) => {
-          phoneCookies.set(AUTH_COOKIE_NAME, { value, options: buildAuthCookieOptions(true) })
+        token: jesseInvite.token,
+        displayName: 'Jesse',
+        email: 'jesse@example.com',
+        username: 'jesse_picks',
+        password: 'CorrectHorseBattery1!',
+      },
+      {
+        authInstance: auth,
+        clearLegacyCookie: () => {
+          clearedLegacyCookie = true
+        },
+        onSessionIssued: ({ sessionCookieHeader }) => {
+          issuedCookieHeader = sessionCookieHeader
         },
       },
     )
 
-    expect(phoneSubmit).toEqual({ status: 'entered', leagueId: 'lg-1' })
-    const phoneCookie = phoneCookies.get(AUTH_COOKIE_NAME)
-    expect(phoneCookie).toBeDefined()
-    expect(phoneCookie?.options.httpOnly).toBe(true)
-    expect(phoneCookie?.options.sameSite).toBe('lax')
-    expect(phoneCookie?.options.path).toBe('/')
-    expect(phoneCookie?.options.secure).toBe(true)
+    expect(submitResult).toEqual({ status: 'entered', leagueId: 'lg-1' })
+    expect(clearedLegacyCookie).toBe(true)
+    expect(issuedCookieHeader).toContain('better-auth.session_token=')
 
-    // Same browser (phone) reopening the link redirects straight to the league
-    const phoneReopen = await handleJoinLoad(client, jesseInvite.token, phoneCookie?.value)
-    expect(phoneReopen).toEqual({
+    // Same browser reopening the link redirects straight to the league
+    const sameBrowserReopen = await handleJoinLoad(client, jesseInvite.token, {
+      headers: new Headers({ cookie: issuedCookieHeader }),
+      authInstance: auth,
+    })
+    expect(sameBrowserReopen).toEqual({
       kind: 'redirect',
       leagueId: 'lg-1',
     })
 
-    // Second browser (computer) opening the same link gets the join form and its own session
-    const computerLoad = await handleJoinLoad(client, jesseInvite.token, undefined)
-    expect(computerLoad).toEqual({
+    // Second browser opening the same link gets the used state
+    const otherBrowserLoad = await handleJoinLoad(client, jesseInvite.token, { authInstance: auth })
+    expect(otherBrowserLoad).toEqual({
       kind: 'render',
       state: {
-        status: 'fresh',
-        leagueId: 'lg-1',
+        status: 'used',
         leagueName: 'Manning men',
         ownerName: 'Vic',
-        playerId: 'lg-1:u-jesse',
-        displayName: 'Jesse',
       },
     })
 
-    const computerCookies = new Map<string, string>()
-    const computerSubmit = await handleJoinSubmit(
-      client,
-      { token: jesseInvite.token, displayName: 'Jesse' },
-      {
-        getAuthCookie: () => computerCookies.get(AUTH_COOKIE_NAME),
-        setAuthCookie: (value) => {
-          computerCookies.set(AUTH_COOKIE_NAME, value)
-        },
-      },
-    )
-    expect(computerSubmit).toEqual({ status: 'entered', leagueId: 'lg-1' })
-    const computerCookie = computerCookies.get(AUTH_COOKIE_NAME)
-    expect(computerCookie).toBeDefined()
-    expect(computerCookie).not.toBe(phoneCookie?.value)
-
-    // Both phone and computer sessions are active simultaneously
-    const [phoneLeagueView, computerLeagueView] = await Promise.all([
-      loadLeagueSession(client, undefined, phoneCookie?.value),
-      loadLeagueSession(client, undefined, computerCookie),
-    ])
-    const expectedView = {
-      status: 'player' as const,
-      authMethod: 'legacy' as const,
+    // Issued Better Auth session authenticates loadLeagueSession
+    const leagueView = await loadLeagueSession(client, undefined, {
+      headers: new Headers({ cookie: issuedCookieHeader }),
+      authInstance: auth,
+    })
+    expect(leagueView).toEqual({
+      status: 'player',
+      authMethod: 'better-auth',
       leagueId: 'lg-1',
       leagueName: 'Manning men',
       currentUser: {
@@ -121,8 +117,6 @@ describe('join route behavior', () => {
         displayName: 'Jesse',
         isOwner: false,
       },
-    }
-    expect(phoneLeagueView).toEqual(expectedView)
-    expect(computerLeagueView).toEqual(expectedView)
+    })
   })
 })

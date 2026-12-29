@@ -7,6 +7,11 @@ select
 , p.user_id as user_id
 , u.display_name as display_name
 , p.invite_token_hash as invite_token_hash
+, exists (
+    select 1
+    from account a
+    where a.user_id = u.id
+  ) as is_claimed
 from player p
 join league l on l.id = p.league_id
 join user u on u.id = p.user_id

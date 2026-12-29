@@ -12,12 +12,11 @@ import {
   loadAdminDesk,
 } from '../src/lib/admin-picks'
 import { loadProjectedBracket } from '../src/lib/bracket'
-import { enterViaInvite } from '../src/lib/invite-entry'
 import { sha256Hex } from '../src/lib/invite-token'
 import { loadLeagueLeaderboard } from '../src/lib/leaderboard'
 import { loadLeaguePickHistory } from '../src/lib/pick-history'
 import { loadWeeklyPicks, saveWeeklyPicks } from '../src/lib/weekly-picks'
-import { pushSchema, seedLaunchFixture } from './helpers/db-fixture'
+import { createTestLegacySession, pushSchema, seedLaunchFixture } from './helpers/db-fixture'
 
 const epoch = (iso: string) => Math.floor(Date.parse(iso) / 1000)
 
@@ -188,18 +187,9 @@ afterAll(() => {
 })
 
 beforeEach(async () => {
-  const { vicInvite } = await seedLaunchFixture(db)
+  await seedLaunchFixture(db)
   await seedAdminFixture(db)
-
-  const vicEnter = await enterViaInvite(db, {
-    rawToken: vicInvite.token,
-    displayName: 'Vic',
-    authCookie: undefined,
-  })
-  if (vicEnter.status !== 'entered' || !vicEnter.setAuthCookie) {
-    throw new Error('failed to enter vic')
-  }
-  ownerToken = vicEnter.setAuthCookie
+  ownerToken = await createTestLegacySession(db, 'u-vic')
 })
 
 describe('loadAdminDesk gating, navigation, and Week/Postseason states', () => {

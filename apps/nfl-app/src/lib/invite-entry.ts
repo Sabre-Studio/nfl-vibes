@@ -1,16 +1,15 @@
-import type { Client, Transaction } from '@libsql/client'
+import type { Client } from '@libsql/client'
 
+import type { AuthInstance } from './auth'
 import {
-  constantTimeEqualHex,
-  generateRandomSecret,
-  parseInviteToken,
-  sha256Hex,
-} from './invite-token'
-import createUserSession from './queries/create-user-session.sql'
+  normalizeSessionAuthInput,
+  resolveAuthSession,
+  type SessionAuthArg,
+} from './auth-session'
+import { claimUserCredentials, validateClaimInput, type ClaimField } from './claim-user'
+import { constantTimeEqualHex, parseInviteToken, sha256Hex } from './invite-token'
 import getLeaguePlayerByUser from './queries/get-league-player-by-user.sql'
 import getPlayerInvite from './queries/get-player-invite.sql'
-import getUserByAuthHash from './queries/get-user-by-auth-hash.sql'
-import updateUserDisplayName from './queries/update-user-display-name.sql'
 
 export type ResolveInviteResult =
   | {
@@ -35,11 +34,24 @@ export type ResolveInviteResult =
       status: 'not_found'
     }
 
-export type EnterViaInviteResult =
+export type ClaimViaInviteInput = {
+  rawToken: string
+  displayName: string
+  email: string
+  username: string
+  password: string
+  authInput?: SessionAuthArg
+  headers?: Headers
+  clearLegacyCookie?: () => void
+}
+
+export type ClaimViaInviteResult =
   | {
       status: 'entered'
       leagueId: string
-      setAuthCookie: string | null
+      userId: string
+      sessionCookieHeader: string
+      setCookieHeaders: string[]
     }
   | {
       status: 'already_entered_same_browser'
@@ -59,45 +71,27 @@ export type EnterViaInviteResult =
       leagueName: string
     }
   | {
-      status: 'invalid_name'
+      status: 'invalid_input'
+      field: ClaimField
+      message: string
+    }
+  | {
+      status: 'duplicate_email'
+      message: string
+    }
+  | {
+      status: 'duplicate_username'
       message: string
     }
 
-const MAX_DISPLAY_NAME_LENGTH = 60
-const MAX_BUSY_RETRIES = 6
-
-function errorMatches(error: unknown, pattern: RegExp): boolean {
-  let current: unknown = error
-  while (current instanceof Error) {
-    if (pattern.test(current.message)) return true
-    current = (current as Error & { cause?: unknown }).cause
-  }
-  return false
-}
-
-async function resolveStaleOutcome(
-  db: Client,
-  rawToken: string,
-  authCookie: string | undefined,
-  onFresh?: 'already_player',
-): Promise<EnterViaInviteResult> {
-  const latest = await resolveInvite(db, rawToken, authCookie)
-  if (latest.status === 'already_entered_same_browser') {
-    return { status: 'already_entered_same_browser', leagueId: latest.leagueId }
-  }
-  if (latest.status === 'used') {
-    return { status: 'used', leagueName: latest.leagueName, ownerName: latest.ownerName }
-  }
-  if (latest.status === 'fresh' && onFresh === 'already_player') {
-    return { status: 'already_player', leagueId: latest.leagueId, leagueName: latest.leagueName }
-  }
-  return { status: 'not_found' }
-}
+type InviteTxFailure =
+  | { status: 'not_found' }
+  | { status: 'used'; leagueName: string; ownerName: string }
 
 export async function resolveInvite(
   db: Client,
   rawToken: string,
-  authCookie: string | undefined,
+  authInput: SessionAuthArg,
 ): Promise<ResolveInviteResult> {
   const parsed = parseInviteToken(rawToken)
   if (!parsed) return { status: 'not_found' }
@@ -105,20 +99,22 @@ export async function resolveInvite(
   const player = await getPlayerInvite.run(db, { player_id: parsed.playerId })
   if (!player) return { status: 'not_found' }
 
-  if (authCookie) {
-    const authHash = await sha256Hex(authCookie)
-    const currentUser = await getUserByAuthHash.run(db, { auth_token_hash: authHash })
-    if (currentUser?.id === player.user_id) {
-      return {
-        status: 'already_entered_same_browser',
-        leagueId: player.league_id,
-        leagueName: player.league_name,
-      }
+  const resolvedAuth = await resolveAuthSession(db, authInput)
+  if (
+    resolvedAuth.status === 'authenticated' &&
+    resolvedAuth.authMethod === 'better-auth' &&
+    resolvedAuth.user.id === player.user_id
+  ) {
+    return {
+      status: 'already_entered_same_browser',
+      leagueId: player.league_id,
+      leagueName: player.league_name,
     }
   }
 
   const secretHash = await sha256Hex(parsed.secret)
   if (
+    !player.is_claimed &&
     player.invite_token_hash !== null &&
     constantTimeEqualHex(player.invite_token_hash, secretHash)
   ) {
@@ -139,118 +135,124 @@ export async function resolveInvite(
   }
 }
 
-export async function enterViaInvite(
+export async function claimViaInvite(
   db: Client,
-  input: {
-    rawToken: string
-    displayName: string
-    authCookie: string | undefined
-  },
-): Promise<EnterViaInviteResult> {
-  const trimmedName = input.displayName.trim()
-  if (trimmedName.length === 0) {
-    return { status: 'invalid_name', message: 'Enter a display name.' }
-  }
-  if (trimmedName.length > MAX_DISPLAY_NAME_LENGTH) {
+  authInstance: AuthInstance,
+  input: ClaimViaInviteInput,
+): Promise<ClaimViaInviteResult> {
+  const validated = validateClaimInput({
+    email: input.email,
+    username: input.username,
+    password: input.password,
+    displayName: input.displayName,
+  })
+  if (!validated.ok) {
     return {
-      status: 'invalid_name',
-      message: `Display name must be ${MAX_DISPLAY_NAME_LENGTH} characters or fewer.`,
+      status: 'invalid_input',
+      field: validated.field,
+      message: validated.message,
     }
   }
 
   const parsed = parseInviteToken(input.rawToken)
   if (!parsed) return { status: 'not_found' }
 
-  const expectedInviteHash = await sha256Hex(parsed.secret)
-  const cookieAuthHash = input.authCookie ? await sha256Hex(input.authCookie) : null
+  const player = await getPlayerInvite.run(db, { player_id: parsed.playerId })
+  if (!player) return { status: 'not_found' }
 
-  for (let attempt = 0; attempt <= MAX_BUSY_RETRIES; attempt++) {
-    let tx: Transaction | null = null
-    try {
-      tx = await db.transaction('write')
+  const normalizedAuth = normalizeSessionAuthInput(input.authInput)
+  const effectiveAuthInput = {
+    ...normalizedAuth,
+    headers: normalizedAuth.headers ?? input.headers,
+    authInstance: normalizedAuth.authInstance ?? authInstance,
+  }
 
-      const player = await getPlayerInvite.run(tx, { player_id: parsed.playerId })
-      if (!player) {
-        await tx.rollback()
-        return { status: 'not_found' }
-      }
-
-      const currentUser = cookieAuthHash
-        ? await getUserByAuthHash.run(tx, { auth_token_hash: cookieAuthHash })
-        : null
-      const currentUserId = currentUser?.id ?? null
-
-      if (
-        player.invite_token_hash === null ||
-        !constantTimeEqualHex(player.invite_token_hash, expectedInviteHash)
-      ) {
-        await tx.rollback()
-        if (currentUserId === player.user_id) {
-          return { status: 'already_entered_same_browser', leagueId: player.league_id }
-        }
-        return { status: 'used', leagueName: player.league_name, ownerName: player.owner_name }
-      }
-
-      if (currentUserId === player.user_id) {
-        await updateUserDisplayName.run(tx, {
-          display_name: trimmedName,
-          user_id: player.user_id,
-        })
-        await tx.commit()
-        return { status: 'entered', leagueId: player.league_id, setAuthCookie: null }
-      }
-
-      if (currentUserId !== null) {
-        const existingPlayer = await getLeaguePlayerByUser.run(tx, {
-          league_id: player.league_id,
-          user_id: currentUserId,
-        })
-        if (existingPlayer) {
-          await tx.rollback()
-          return {
-            status: 'already_player',
-            leagueId: player.league_id,
-            leagueName: player.league_name,
-          }
+  const resolvedAuth = await resolveAuthSession(db, effectiveAuthInput)
+  if (resolvedAuth.status === 'authenticated') {
+    if (resolvedAuth.authMethod === 'better-auth' && resolvedAuth.user.id === player.user_id) {
+      return { status: 'already_entered_same_browser', leagueId: player.league_id }
+    }
+    if (resolvedAuth.user.id !== player.user_id) {
+      const existingPlayer = await getLeaguePlayerByUser.run(db, {
+        league_id: player.league_id,
+        user_id: resolvedAuth.user.id,
+      })
+      if (existingPlayer) {
+        return {
+          status: 'already_player',
+          leagueId: player.league_id,
+          leagueName: player.league_name,
         }
       }
-
-      const rawCredential = generateRandomSecret(32)
-      const credentialHash = await sha256Hex(rawCredential)
-
-      await createUserSession.run(tx, {
-        id: crypto.randomUUID(),
-        user_id: player.user_id,
-        token_hash: credentialHash,
-      })
-
-      await updateUserDisplayName.run(tx, {
-        display_name: trimmedName,
-        user_id: player.user_id,
-      })
-
-      await tx.commit()
-      return { status: 'entered', leagueId: player.league_id, setAuthCookie: rawCredential }
-    } catch (error) {
-      if (tx && !tx.closed) {
-        await tx.rollback().catch(() => {})
-      }
-      if (
-        errorMatches(
-          error,
-          /SQLITE_BUSY|database is locked|cannot start a transaction within a transaction/i,
-        ) &&
-        attempt < MAX_BUSY_RETRIES
-      ) {
-        await new Promise((resolve) => setTimeout(resolve, 15 * (attempt + 1)))
-        continue
-      }
-      if (errorMatches(error, /UNIQUE constraint failed|SQLITE_CONSTRAINT/i)) {
-        return resolveStaleOutcome(db, input.rawToken, input.authCookie, 'already_player')
-      }
-      throw error
     }
   }
 
-  return resolveStaleOutcome(db, input.rawToken, input.authCookie)
+  const expectedInviteHash = await sha256Hex(parsed.secret)
+  if (
+    player.is_claimed ||
+    player.invite_token_hash === null ||
+    !constantTimeEqualHex(player.invite_token_hash, expectedInviteHash)
+  ) {
+    return {
+      status: 'used',
+      leagueName: player.league_name,
+      ownerName: player.owner_name,
+    }
+  }
+
+  const claimResult = await claimUserCredentials<InviteTxFailure>(db, authInstance, {
+    userId: player.user_id,
+    email: input.email,
+    username: input.username,
+    password: input.password,
+    displayName: input.displayName,
+    headers: input.headers ?? normalizedAuth.headers,
+    clearLegacyCookie: input.clearLegacyCookie,
+    verifyInTransaction: async (tx) => {
+      const freshPlayer = await getPlayerInvite.run(tx, { player_id: parsed.playerId })
+      if (!freshPlayer) {
+        return { ok: false, failure: { status: 'not_found' } }
+      }
+      if (
+        freshPlayer.is_claimed ||
+        freshPlayer.invite_token_hash === null ||
+        !constantTimeEqualHex(freshPlayer.invite_token_hash, expectedInviteHash)
+      ) {
+        return {
+          ok: false,
+          failure: {
+            status: 'used',
+            leagueName: freshPlayer.league_name,
+            ownerName: freshPlayer.owner_name,
+          },
+        }
+      }
+      return { ok: true }
+    },
+  })
+
+  switch (claimResult.status) {
+    case 'claimed':
+      return {
+        status: 'entered',
+        leagueId: player.league_id,
+        userId: claimResult.userId,
+        sessionCookieHeader: claimResult.sessionCookieHeader,
+        setCookieHeaders: claimResult.setCookieHeaders,
+      }
+    case 'guard_failed':
+      return claimResult.failure
+    case 'already_claimed':
+      return {
+        status: 'used',
+        leagueName: player.league_name,
+        ownerName: player.owner_name,
+      }
+    case 'user_not_found':
+      return { status: 'not_found' }
+    case 'invalid_input':
+    case 'duplicate_email':
+    case 'duplicate_username':
+      return claimResult
+  }
 }

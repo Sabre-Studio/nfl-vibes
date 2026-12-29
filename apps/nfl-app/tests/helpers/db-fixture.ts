@@ -2,7 +2,20 @@ import { join } from 'node:path'
 
 import type { Client } from '@libsql/client'
 
-import { createInviteToken } from '../../src/lib/invite-token'
+import { createInviteToken, sha256Hex } from '../../src/lib/invite-token'
+
+export async function createTestLegacySession(
+  db: Client,
+  userId: string,
+  rawToken: string = `test-legacy-${userId}-${crypto.randomUUID()}`,
+): Promise<string> {
+  const tokenHash = await sha256Hex(rawToken)
+  await db.execute({
+    sql: `INSERT INTO user_session (id, user_id, token_hash) VALUES (?, ?, ?)`,
+    args: [crypto.randomUUID(), userId, tokenHash],
+  })
+  return rawToken
+}
 
 const dbPkgRoot = join(import.meta.dir, '..', '..', '..', '..', 'pkgs', 'db')
 
