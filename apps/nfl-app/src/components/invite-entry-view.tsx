@@ -17,9 +17,19 @@ export type InviteClaimFormValues = {
   password: string
 }
 
+export type InviteDiscordStartResponse =
+  | { status: 'ok'; authorizeUrl: string }
+  | { status: 'not_configured'; message: string }
+  | { status: 'invalid_display_name'; message: string }
+  | { status: 'already_entered_same_browser'; leagueId: string }
+  | { status: 'already_player'; leagueId: string; leagueName: string }
+  | { status: 'used'; leagueName: string; ownerName: string }
+  | { status: 'not_found' }
+
 export interface InviteEntryViewProps {
   state: JoinRenderState
   onSubmit: (values: InviteClaimFormValues) => Promise<JoinSubmitResponse>
+  onContinueWithDiscord?: (displayName: string) => Promise<InviteDiscordStartResponse>
   onEntered?: (leagueId: string) => void
 }
 
@@ -67,18 +77,25 @@ function InviteMessageCard({
   )
 }
 
-export function InviteEntryView({ state, onSubmit, onEntered }: InviteEntryViewProps) {
+export function InviteEntryView({
+  state,
+  onSubmit,
+  onContinueWithDiscord,
+  onEntered,
+}: InviteEntryViewProps) {
   const [viewState, setViewState] = useState<JoinRenderState>(state)
   const [displayName, setDisplayName] = useState(state.status === 'fresh' ? state.displayName : '')
   const [email, setEmail] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<ClaimField, string>>>({})
+  const [discordError, setDiscordError] = useState<string | null>(null)
   const [alreadyPlayer, setAlreadyPlayer] = useState<{
     leagueId: string
     leagueName: string
   } | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [discordPending, setDiscordPending] = useState(false)
 
   if (viewState.status === 'used') {
     return (
@@ -124,9 +141,69 @@ export function InviteEntryView({ state, onSubmit, onEntered }: InviteEntryViewP
     }
   }
 
+  async function handleDiscordClaim() {
+    if (!onContinueWithDiscord || submitting || discordPending) return
+
+    if (!trimmedDisplayName) {
+      setFieldErrors({ displayName: 'Enter a display name.' })
+      return
+    }
+
+    setDiscordPending(true)
+    setFieldErrors({})
+    setDiscordError(null)
+    setAlreadyPlayer(null)
+
+    try {
+      const result = await onContinueWithDiscord(trimmedDisplayName)
+      switch (result.status) {
+        case 'ok':
+          window.location.assign(result.authorizeUrl)
+          return
+        case 'already_entered_same_browser':
+          onEntered?.(result.leagueId)
+          return
+        case 'invalid_display_name':
+          setFieldErrors({ displayName: result.message })
+          setDiscordPending(false)
+          return
+        case 'not_configured':
+          setDiscordError(result.message)
+          setDiscordPending(false)
+          return
+        case 'used':
+          setViewState({
+            status: 'used',
+            leagueName: result.leagueName,
+            ownerName: result.ownerName,
+          })
+          setDiscordPending(false)
+          return
+        case 'not_found':
+          setViewState({ status: 'not_found' })
+          setDiscordPending(false)
+          return
+        case 'already_player':
+          setAlreadyPlayer({
+            leagueId: result.leagueId,
+            leagueName: result.leagueName,
+          })
+          setDiscordPending(false)
+          return
+        default: {
+          const exhaustive: never = result
+          throw new Error(`Unhandled Discord invite status: ${String(exhaustive)}`)
+        }
+      }
+    } catch {
+      setDiscordError('Unable to start Discord sign-in right now. Please try again.')
+      setDiscordPending(false)
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (submitting) return
+    if (submitting || discordPending) return
 
     if (!trimmedDisplayName) {
       setFieldErrors({ displayName: 'Enter a display name.' })
@@ -329,9 +406,18 @@ export function InviteEntryView({ state, onSubmit, onEntered }: InviteEntryViewP
             </div>
           )}
 
+          {discordError && (
+            <div
+              role="alert"
+              className="border-destructive/40 bg-destructive/10 text-destructive border p-3 text-sm font-medium"
+            >
+              {discordError}
+            </div>
+          )}
+
           <Button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || discordPending}
             focusableWhenDisabled
             className="bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-ring flex h-12 w-full items-center justify-center gap-2 px-5 text-sm font-semibold tracking-wide uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 data-disabled:opacity-60"
           >
@@ -339,6 +425,30 @@ export function InviteEntryView({ state, onSubmit, onEntered }: InviteEntryViewP
             <ArrowRight className="size-4" aria-hidden="true" />
           </Button>
         </form>
+
+        {onContinueWithDiscord && (
+          <>
+            <div className="my-5 flex items-center gap-3">
+              <div className="bg-border h-px flex-1" />
+              <span className="text-muted-foreground font-mono text-xs tracking-wider uppercase">
+                or
+              </span>
+              <div className="bg-border h-px flex-1" />
+            </div>
+
+            <Button
+              type="button"
+              onClick={handleDiscordClaim}
+              disabled={submitting || discordPending}
+              focusableWhenDisabled
+              className="border-border bg-background text-foreground hover:bg-muted focus-visible:outline-ring flex h-12 w-full items-center justify-center gap-2 border px-5 text-sm font-semibold tracking-wide uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 data-disabled:opacity-60"
+            >
+              <span>
+                {discordPending ? 'Redirecting to Discord…' : 'Continue with Discord'}
+              </span>
+            </Button>
+          </>
+        )}
 
         <p className="text-muted-foreground mt-5 text-center text-xs leading-relaxed">
           Already claimed your Player?{' '}
