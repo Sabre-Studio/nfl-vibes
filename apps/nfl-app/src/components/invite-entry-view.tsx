@@ -1,16 +1,25 @@
 'use client'
 
+import { Link } from '@tanstack/react-router'
 import { Button } from '@ui-sdk/react/button'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
 import { ArrowRight, Link2, Trophy, X } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 
+import type { ClaimField } from '@/lib/claim-user'
 import type { JoinRenderState, JoinSubmitResponse } from '@/lib/join-handlers'
+
+export type InviteClaimFormValues = {
+  displayName: string
+  email: string
+  username: string
+  password: string
+}
 
 export interface InviteEntryViewProps {
   state: JoinRenderState
-  onSubmit: (displayName: string) => Promise<JoinSubmitResponse>
+  onSubmit: (values: InviteClaimFormValues) => Promise<JoinSubmitResponse>
   onEntered?: (leagueId: string) => void
 }
 
@@ -61,7 +70,10 @@ function InviteMessageCard({
 export function InviteEntryView({ state, onSubmit, onEntered }: InviteEntryViewProps) {
   const [viewState, setViewState] = useState<JoinRenderState>(state)
   const [displayName, setDisplayName] = useState(state.status === 'fresh' ? state.displayName : '')
-  const [fieldError, setFieldError] = useState<string | null>(null)
+  const [email, setEmail] = useState('')
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<ClaimField, string>>>({})
   const [alreadyPlayer, setAlreadyPlayer] = useState<{
     leagueId: string
     leagueName: string
@@ -72,10 +84,20 @@ export function InviteEntryView({ state, onSubmit, onEntered }: InviteEntryViewP
     return (
       <InviteMessageCard
         icon={<X className="size-6" aria-hidden="true" />}
-        eyebrow="Invite Link replaced"
+        eyebrow="Invite Link used"
         title="This invite link is no longer active"
-        body={`Ask ${viewState.ownerName} to send your latest Invite Link. Your Picks and Record will stay intact.`}
-      />
+        body={`If you already claimed your Player, sign in with your email or Username. Otherwise, ask ${viewState.ownerName} to send a fresh Invite Link.`}
+      >
+        <div className="mt-6">
+          <Link
+            to="/login"
+            className="bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-ring inline-flex h-11 w-full items-center justify-center gap-2 px-5 text-sm font-semibold tracking-wide uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
+            <span>Already claimed? Sign in</span>
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </Link>
+        </div>
+      </InviteMessageCard>
     )
   }
 
@@ -90,28 +112,62 @@ export function InviteEntryView({ state, onSubmit, onEntered }: InviteEntryViewP
     )
   }
 
-  const trimmed = displayName.trim()
+  const trimmedDisplayName = displayName.trim()
+
+  function clearFieldError(field: ClaimField) {
+    if (fieldErrors[field]) {
+      setFieldErrors((prev) => {
+        const next = { ...prev }
+        delete next[field]
+        return next
+      })
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (submitting) return
-    if (!trimmed) {
-      setFieldError('Enter a display name.')
+
+    if (!trimmedDisplayName) {
+      setFieldErrors({ displayName: 'Enter a display name.' })
+      return
+    }
+    if (!email.trim()) {
+      setFieldErrors({ email: 'Enter a valid email address.' })
+      return
+    }
+    if (!username.trim()) {
+      setFieldErrors({ username: 'Username must be 3–30 characters.' })
+      return
+    }
+    if (password.length < 8) {
+      setFieldErrors({ password: 'Password must be at least 8 characters.' })
       return
     }
 
     setSubmitting(true)
-    setFieldError(null)
+    setFieldErrors({})
     setAlreadyPlayer(null)
 
     try {
-      const result = await onSubmit(trimmed)
+      const result = await onSubmit({
+        displayName: trimmedDisplayName,
+        email: email.trim(),
+        username: username.trim(),
+        password,
+      })
       switch (result.status) {
         case 'entered':
           onEntered?.(result.leagueId)
           return
-        case 'invalid_name':
-          setFieldError(result.message)
+        case 'invalid_input':
+          setFieldErrors({ [result.field]: result.message })
+          return
+        case 'duplicate_email':
+          setFieldErrors({ email: result.message })
+          return
+        case 'duplicate_username':
+          setFieldErrors({ username: result.message })
           return
         case 'used':
           setViewState({
@@ -154,19 +210,26 @@ export function InviteEntryView({ state, onSubmit, onEntered }: InviteEntryViewP
         </div>
 
         <h1 className="text-foreground text-2xl leading-tight font-black tracking-tight uppercase sm:text-3xl">
-          Join {viewState.leagueName} as {trimmed || viewState.displayName}
+          Claim your Player in {viewState.leagueName}
         </h1>
+        <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
+          Set up your sign-in credentials to join as{' '}
+          <span className="text-foreground font-medium">
+            {trimmedDisplayName || viewState.displayName}
+          </span>
+          .
+        </p>
 
         <form className="mt-7 space-y-5" onSubmit={handleSubmit} noValidate>
-          <Field name="displayName" invalid={fieldError ? true : undefined}>
+          <Field name="displayName" invalid={fieldErrors.displayName ? true : undefined}>
             <FieldLabel className="text-foreground block text-sm font-medium">
-              Your display name
+              Display name
             </FieldLabel>
             <Input
               value={displayName}
               onValueChange={(value) => {
                 setDisplayName(value)
-                if (fieldError) setFieldError(null)
+                clearFieldError('displayName')
               }}
               required
               maxLength={60}
@@ -177,12 +240,79 @@ export function InviteEntryView({ state, onSubmit, onEntered }: InviteEntryViewP
             <FieldDescription className="text-muted-foreground mt-2 text-xs leading-relaxed">
               Shown on the League leaderboard and Pick History.
             </FieldDescription>
-            <FieldError match="valueMissing" className="text-destructive mt-2 text-sm font-medium">
-              Enter a display name.
-            </FieldError>
-            {fieldError && (
+            {fieldErrors.displayName && (
               <FieldError match className="text-destructive mt-2 text-sm font-medium">
-                {fieldError}
+                {fieldErrors.displayName}
+              </FieldError>
+            )}
+          </Field>
+
+          <Field name="email" invalid={fieldErrors.email ? true : undefined}>
+            <FieldLabel className="text-foreground block text-sm font-medium">Email</FieldLabel>
+            <Input
+              type="email"
+              value={email}
+              onValueChange={(value) => {
+                setEmail(value)
+                clearFieldError('email')
+              }}
+              required
+              autoComplete="email"
+              className="border-input bg-background text-foreground focus-visible:border-ring focus-visible:ring-ring mt-2 h-12 w-full border px-4 text-base outline-none focus-visible:ring-2"
+            />
+            {fieldErrors.email && (
+              <FieldError match className="text-destructive mt-2 text-sm font-medium">
+                {fieldErrors.email}
+              </FieldError>
+            )}
+          </Field>
+
+          <Field name="username" invalid={fieldErrors.username ? true : undefined}>
+            <FieldLabel className="text-foreground block text-sm font-medium">Username</FieldLabel>
+            <Input
+              value={username}
+              onValueChange={(value) => {
+                setUsername(value)
+                clearFieldError('username')
+              }}
+              required
+              maxLength={30}
+              autoComplete="username"
+              className="border-input bg-background text-foreground focus-visible:border-ring focus-visible:ring-ring mt-2 h-12 w-full border px-4 text-base outline-none focus-visible:ring-2"
+            />
+            <FieldDescription className="text-muted-foreground mt-2 text-xs leading-relaxed">
+              Your unique sign-in handle (3–30 letters, numbers, underscores, or periods). Separate
+              from your Display Name.
+            </FieldDescription>
+            {fieldErrors.username && (
+              <FieldError match className="text-destructive mt-2 text-sm font-medium">
+                {fieldErrors.username}
+              </FieldError>
+            )}
+          </Field>
+
+          <Field name="password" invalid={fieldErrors.password ? true : undefined}>
+            <FieldLabel className="text-foreground block text-sm font-medium">Password</FieldLabel>
+            <Input
+              type="password"
+              value={password}
+              onValueChange={(value) => {
+                setPassword(value)
+                clearFieldError('password')
+              }}
+              required
+              minLength={8}
+              maxLength={128}
+              autoComplete="new-password"
+              className="border-input bg-background text-foreground focus-visible:border-ring focus-visible:ring-ring mt-2 h-12 w-full border px-4 text-base outline-none focus-visible:ring-2"
+            />
+            <FieldDescription className="text-muted-foreground mt-2 text-xs leading-relaxed">
+              At least 8 characters. Use your email or Username plus this password to sign in on any
+              device.
+            </FieldDescription>
+            {fieldErrors.password && (
+              <FieldError match className="text-destructive mt-2 text-sm font-medium">
+                {fieldErrors.password}
               </FieldError>
             )}
           </Field>
@@ -205,13 +335,16 @@ export function InviteEntryView({ state, onSubmit, onEntered }: InviteEntryViewP
             focusableWhenDisabled
             className="bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-ring flex h-12 w-full items-center justify-center gap-2 px-5 text-sm font-semibold tracking-wide uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 data-disabled:opacity-60"
           >
-            <span>{submitting ? 'Entering…' : 'Enter League'}</span>
+            <span>{submitting ? 'Claiming…' : 'Claim & Enter League'}</span>
             <ArrowRight className="size-4" aria-hidden="true" />
           </Button>
         </form>
 
         <p className="text-muted-foreground mt-5 text-center text-xs leading-relaxed">
-          This personal Invite Link signs this browser into your Player. No password, no typed code.
+          Already claimed your Player?{' '}
+          <Link to="/login" className="text-foreground font-semibold underline underline-offset-4">
+            Sign in
+          </Link>
         </p>
       </section>
     </main>

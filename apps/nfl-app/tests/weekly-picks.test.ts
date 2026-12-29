@@ -6,9 +6,8 @@ import { join } from 'node:path'
 import { createClient } from '@libsql/client'
 import type { Client } from '@libsql/client'
 
-import { enterViaInvite } from '../src/lib/invite-entry'
 import { loadWeeklyPicks, saveWeeklyPicks } from '../src/lib/weekly-picks'
-import { pushSchema, seedLaunchFixture } from './helpers/db-fixture'
+import { createTestLegacySession, pushSchema, seedLaunchFixture } from './helpers/db-fixture'
 
 const epoch = (iso: string) => Math.floor(Date.parse(iso) / 1000)
 
@@ -89,27 +88,11 @@ afterAll(() => {
 })
 
 beforeEach(async () => {
-  const { vicInvite, jesseInvite } = await seedLaunchFixture(db)
+  await seedLaunchFixture(db)
   await seedScheduleAndResults(db)
 
-  const vicEnter = await enterViaInvite(db, {
-    rawToken: vicInvite.token,
-    displayName: 'Vic',
-    authCookie: undefined,
-  })
-  const jesseEnter = await enterViaInvite(db, {
-    rawToken: jesseInvite.token,
-    displayName: 'Jesse',
-    authCookie: undefined,
-  })
-  if (vicEnter.status !== 'entered' || !vicEnter.setAuthCookie) {
-    throw new Error('expected vic to enter')
-  }
-  if (jesseEnter.status !== 'entered' || !jesseEnter.setAuthCookie) {
-    throw new Error('expected jesse to enter')
-  }
-  vicToken = vicEnter.setAuthCookie
-  jesseToken = jesseEnter.setAuthCookie
+  vicToken = await createTestLegacySession(db, 'u-vic')
+  jesseToken = await createTestLegacySession(db, 'u-jesse')
 })
 
 describe('loadWeeklyPicks read model', () => {

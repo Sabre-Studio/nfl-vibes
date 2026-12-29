@@ -1,31 +1,43 @@
-import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 
 import { InviteEntryView } from '@/components/invite-entry-view'
-import { readAuthCookie, writeAuthCookie } from '@/lib/auth-cookie'
+import { clearAuthCookie, readRequestAuth } from '@/lib/auth-cookie'
 import { db } from '@/lib/db'
 import { handleJoinLoad, handleJoinSubmit } from '@/lib/join-handlers'
 
 const loadInvite = createServerFn({ method: 'GET' })
   .validator((input: { token: string }) => z.object({ token: z.string() }).parse(input))
   .handler(async ({ data }) => {
-    return handleJoinLoad(db, data.token, readAuthCookie())
+    return handleJoinLoad(db, data.token, readRequestAuth())
   })
 
 const submitInvite = createServerFn({ method: 'POST' })
-  .validator((input: { token: string; displayName: string }) =>
-    z
-      .object({
-        token: z.string(),
-        displayName: z.string(),
-      })
-      .parse(input),
+  .validator(
+    (input: {
+      token: string
+      displayName: string
+      email: string
+      username: string
+      password: string
+    }) =>
+      z
+        .object({
+          token: z.string(),
+          displayName: z.string(),
+          email: z.string(),
+          username: z.string(),
+          password: z.string(),
+        })
+        .parse(input),
   )
   .handler(async ({ data }) => {
+    const requestAuth = readRequestAuth()
     return handleJoinSubmit(db, data, {
-      getAuthCookie: readAuthCookie,
-      setAuthCookie: writeAuthCookie,
+      authInput: requestAuth,
+      headers: requestAuth.headers,
+      clearLegacyCookie: clearAuthCookie,
     })
   })
 
@@ -43,15 +55,18 @@ export const Route = createFileRoute('/join/$token')({
 function JoinRouteComponent() {
   const { token } = Route.useParams()
   const state = Route.useLoaderData()
-  const navigate = useNavigate()
+  const router = useRouter()
 
   return (
     <InviteEntryView
       key={token}
       state={state}
-      onSubmit={(displayName) => submitInvite({ data: { token, displayName } })}
+      onSubmit={(values) => submitInvite({ data: { token, ...values } })}
       onEntered={() => {
-        void navigate({ to: '/' })
+        void (async () => {
+          await router.invalidate()
+          await router.navigate({ to: '/' })
+        })()
       }}
     />
   )

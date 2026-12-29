@@ -1,6 +1,9 @@
 import type { Client } from '@libsql/client'
 
-import { enterViaInvite, resolveInvite, type ResolveInviteResult } from './invite-entry'
+import type { AuthInstance } from './auth'
+import type { SessionAuthArg } from './auth-session'
+import type { ClaimField } from './claim-user'
+import { claimViaInvite, resolveInvite, type ResolveInviteResult } from './invite-entry'
 
 export type JoinRenderState = Exclude<
   ResolveInviteResult,
@@ -11,19 +14,40 @@ export type JoinLoadResult =
   | { kind: 'redirect'; leagueId: string }
   | { kind: 'render'; state: JoinRenderState }
 
+export type JoinSubmitInput = {
+  token: string
+  displayName: string
+  email: string
+  username: string
+  password: string
+}
+
 export type JoinSubmitResponse =
   | { status: 'entered'; leagueId: string }
   | { status: 'used'; leagueName: string; ownerName: string }
   | { status: 'not_found' }
   | { status: 'already_player'; leagueId: string; leagueName: string }
-  | { status: 'invalid_name'; message: string }
+  | { status: 'invalid_input'; field: ClaimField; message: string }
+  | { status: 'duplicate_email'; message: string }
+  | { status: 'duplicate_username'; message: string }
+
+export type JoinSubmitOptions = {
+  authInput?: SessionAuthArg
+  headers?: Headers
+  authInstance?: AuthInstance
+  clearLegacyCookie?: () => void
+  onSessionIssued?: (session: {
+    sessionCookieHeader: string
+    setCookieHeaders: string[]
+  }) => void
+}
 
 export async function handleJoinLoad(
   db: Client,
   rawToken: string,
-  authCookie: string | undefined,
+  authInput: SessionAuthArg,
 ): Promise<JoinLoadResult> {
-  const resolved = await resolveInvite(db, rawToken, authCookie)
+  const resolved = await resolveInvite(db, rawToken, authInput)
   if (resolved.status === 'already_entered_same_browser') {
     return { kind: 'redirect', leagueId: resolved.leagueId }
   }
@@ -32,22 +56,27 @@ export async function handleJoinLoad(
 
 export async function handleJoinSubmit(
   db: Client,
-  input: { token: string; displayName: string },
-  cookies: {
-    getAuthCookie: () => string | undefined
-    setAuthCookie: (value: string) => void
-  },
+  input: JoinSubmitInput,
+  options: JoinSubmitOptions = {},
 ): Promise<JoinSubmitResponse> {
-  const result = await enterViaInvite(db, {
+  const authInstance = options.authInstance ?? (await import('./auth')).auth
+
+  const result = await claimViaInvite(db, authInstance, {
     rawToken: input.token,
     displayName: input.displayName,
-    authCookie: cookies.getAuthCookie(),
+    email: input.email,
+    username: input.username,
+    password: input.password,
+    authInput: options.authInput,
+    headers: options.headers,
+    clearLegacyCookie: options.clearLegacyCookie,
   })
 
   if (result.status === 'entered') {
-    if (result.setAuthCookie) {
-      cookies.setAuthCookie(result.setAuthCookie)
-    }
+    options.onSessionIssued?.({
+      sessionCookieHeader: result.sessionCookieHeader,
+      setCookieHeaders: result.setCookieHeaders,
+    })
     return { status: 'entered', leagueId: result.leagueId }
   }
 
