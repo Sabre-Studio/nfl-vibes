@@ -1,11 +1,13 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { readCookieFromHeaders } from '@/lib/auth-session'
+import { LEGACY_AUTH_COOKIE_NAME, readCookieFromHeaders } from '@/lib/auth-session'
 import { db } from '@/lib/db'
 import {
   buildClearCookieHeader,
+  cancelDiscordClaim,
   completeDiscordClaim,
   DISCORD_CLAIM_NONCE_COOKIE_NAME,
+  resolveCallbackOrigin,
 } from '@/lib/discord-claim'
 
 function buildRedirectResponse(location: string, setCookieHeaders: string[]): Response {
@@ -21,23 +23,28 @@ export const Route = createFileRoute('/api/auth/claim/discord/callback')({
     handlers: {
       GET: async ({ request }: { request: Request }) => {
         const url = new URL(request.url)
-        const secure = url.protocol === 'https:' || process.env.NODE_ENV === 'production'
+        const origin = resolveCallbackOrigin(request)
+        const secure = origin.startsWith('https://') || process.env.NODE_ENV === 'production'
         const clearNonceHeader = buildClearCookieHeader(DISCORD_CLAIM_NONCE_COOKIE_NAME, secure)
 
+        const state = url.searchParams.get('state')
         const oauthError = url.searchParams.get('error')
         if (oauthError) {
-          return buildRedirectResponse('/login?error=discord_cancelled', [clearNonceHeader])
+          const cancelled = await cancelDiscordClaim(db, {
+            state,
+            legacyAuthCookie: readCookieFromHeaders(request.headers, LEGACY_AUTH_COOKIE_NAME),
+          })
+          return buildRedirectResponse(cancelled.redirectTo, [clearNonceHeader])
         }
 
         const code = url.searchParams.get('code')
-        const state = url.searchParams.get('state')
         const nonceCookie = readCookieFromHeaders(request.headers, DISCORD_CLAIM_NONCE_COOKIE_NAME)
 
         const result = await completeDiscordClaim(db, {
           code,
           state,
           nonceCookie,
-          origin: url.origin,
+          origin,
         })
 
         if (result.status === 'claimed') {

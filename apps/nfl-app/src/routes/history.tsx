@@ -14,8 +14,10 @@ import {
 import { useState } from 'react'
 import { z } from 'zod'
 
+import { NoLeagueMembershipCard } from '@/components/no-league-membership-card'
 import { readRequestAuth } from '@/lib/auth-cookie'
 import { buildLoginRedirectTarget } from '@/lib/auth-helpers'
+import { resolveAuthSession } from '@/lib/auth-session'
 import { db } from '@/lib/db'
 import {
   formatPickHistoryTimestamp,
@@ -41,10 +43,22 @@ const loadPickHistoryServerFn = createServerFn({ method: 'GET' })
       .parse(input),
   )
   .handler(async ({ data }) => {
-    return loadLeaguePickHistory(db, {
-      ...readRequestAuth(),
+    const auth = readRequestAuth()
+    const result = await loadLeaguePickHistory(db, {
+      ...auth,
       playerId: data.playerId,
     })
+    if (result.status === 'unauthorized') {
+      const session = await resolveAuthSession(db, auth)
+      if (session.status === 'authenticated') {
+        return {
+          status: 'no_league' as const,
+          displayName: session.user.displayName,
+          isAdmin: session.user.isAdmin,
+        }
+      }
+    }
+    return result
   })
 
 export const Route = createFileRoute('/history')({
@@ -543,6 +557,10 @@ function PickHistoryView({
 function PickHistoryRouteComponent() {
   const data = Route.useLoaderData()
   const navigate = useNavigate({ from: '/history' })
+
+  if (data.status === 'no_league') {
+    return <NoLeagueMembershipCard displayName={data.displayName} isAdmin={data.isAdmin} />
+  }
 
   return (
     <PickHistoryView

@@ -214,7 +214,8 @@ function RootComponent() {
             <div className="flex min-w-0 items-center gap-2.5">
               <ShieldCheck className="text-primary size-4 shrink-0" aria-hidden="true" />
               <p className="text-foreground leading-snug">
-                Set up your email, Username, and password to keep access on any device.{' '}
+                Set up sign-in credentials with email &amp; Username or Discord to keep access
+                across devices.{' '}
                 <span className="text-muted-foreground hidden sm:inline">
                   Your Picks and League history stay intact.
                 </span>

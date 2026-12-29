@@ -12,6 +12,7 @@ import {
   MIN_PASSWORD_LENGTH,
   MIN_USERNAME_LENGTH,
 } from './claim-user'
+import { errorMatches, MAX_BUSY_RETRIES } from './pick-write-utils'
 import findUserByEmail from './queries/find-user-by-email.sql'
 import findUserByUsername from './queries/find-user-by-username.sql'
 import getAccountSettingsUser from './queries/get-account-settings-user.sql'
@@ -22,7 +23,6 @@ import updateUserCredentialFallback from './queries/update-user-credential-fallb
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const USERNAME_PATTERN = /^[a-zA-Z0-9_.]+$/
 const MAX_EMAIL_LENGTH = 254
-const MAX_BUSY_RETRIES = 6
 
 export type AccountSettingsUser = {
   id: string
@@ -71,15 +71,6 @@ export type AddCredentialFallbackResult =
   | { status: 'invalid_email'; message: string }
   | { status: 'username_taken'; message: string }
   | { status: 'email_taken'; message: string }
-
-function errorMatches(error: unknown, pattern: RegExp): boolean {
-  let current: unknown = error
-  while (current instanceof Error) {
-    if (pattern.test(current.message)) return true
-    current = (current as Error & { cause?: unknown }).cause
-  }
-  return false
-}
 
 export async function loadAccountSettings(
   db: Client,
@@ -171,7 +162,7 @@ export async function addCredentialFallback(
   if (initialAccounts.some((a) => a.provider_id === 'credential')) {
     return {
       status: 'already_has_password',
-      message: 'A username and password are already configured for this account.',
+      message: 'A username and password are already configured for this User.',
     }
   }
 

@@ -5,6 +5,7 @@ select
 , u.username as username
 from user u
 where u.id is not null
+  and (u.email is not null or u.username is not null)
   and exists (
     select 1
     from account a

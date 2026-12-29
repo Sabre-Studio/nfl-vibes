@@ -1,6 +1,5 @@
 import { createFileRoute, redirect, useNavigate, useRouter } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { getRequestHeaders, getRequestProtocol } from '@tanstack/react-start/server'
 import { Button } from '@ui-sdk/react/button'
 import {
   Dialog,
@@ -52,7 +51,7 @@ import {
   type AdminWeekState,
   type AdminWeekSummary,
 } from '@/lib/admin-picks'
-import { readRequestAuth } from '@/lib/auth-cookie'
+import { readRequestAuth, readRequestOrigin } from '@/lib/auth-cookie'
 import { buildLoginRedirectTarget } from '@/lib/auth-helpers'
 import { resolveAuthSession } from '@/lib/auth-session'
 import type { BracketRound } from '@/lib/bracket-engine'
@@ -114,17 +113,9 @@ const generatePasswordResetLinkServerFn = createServerFn({ method: 'POST' })
     z.object({ targetUserId: z.string().min(1) }).parse(input),
   )
   .handler(async ({ data }) => {
-    const headers = getRequestHeaders()
-    const originHeader = headers.get('origin')
-    const host = headers.get('x-forwarded-host') ?? headers.get('host')
-    const protocol = headers.get('x-forwarded-proto') ?? getRequestProtocol() ?? 'http'
-    const origin =
-      originHeader ??
-      (host ? `${protocol}://${host}` : (process.env.BETTER_AUTH_URL ?? 'http://localhost:3000'))
-
     return generateAdminPasswordResetLink(db, readRequestAuth(), {
       targetUserId: data.targetUserId,
-      origin,
+      origin: readRequestOrigin(),
     })
   })
 
@@ -1361,7 +1352,9 @@ function AdminPasswordResetCard({ claimedUsers }: { claimedUsers: Array<ClaimedA
           expiresAt: result.expiresAt,
         })
       } else if (result.status === 'unclaimed') {
-        setErrorMessage(`${user.displayName} has not claimed their account yet.`)
+        setErrorMessage(`${user.displayName} has not claimed their identity yet.`)
+      } else if (result.status === 'no_identifier') {
+        setErrorMessage(result.message)
       } else if (result.status === 'not_found') {
         setErrorMessage('That User could not be found.')
       } else {

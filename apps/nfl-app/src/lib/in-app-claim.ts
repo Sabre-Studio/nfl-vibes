@@ -84,13 +84,13 @@ export async function claimInAppWithCredentials(
   if (resolved.status === 'unauthenticated') {
     return {
       status: 'unauthenticated',
-      message: 'You must be signed in to claim your account.',
+      message: 'You must be signed in to claim your identity.',
     }
   }
   if (resolved.authMethod === 'better-auth') {
     return {
       status: 'already_claimed',
-      message: 'This account has already been claimed.',
+      message: 'This User has already been claimed.',
     }
   }
 
@@ -142,7 +142,7 @@ export async function claimInAppWithCredentials(
     case 'user_not_found':
       return {
         status: 'unauthenticated',
-        message: 'You must be signed in to claim your account.',
+        message: 'You must be signed in to claim your identity.',
       }
     case 'guard_failed': {
       const exhaustive: never = result.failure

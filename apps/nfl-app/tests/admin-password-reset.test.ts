@@ -164,6 +164,56 @@ describe('generateAdminPasswordResetLink', () => {
       username: 'jesse_picks',
     })
   })
+
+  test('excludes and rejects claimed Users who have neither email nor username, while allowing Discord-only Users with an email', async () => {
+    const { adminAuth } = await setupAdminAndClaimedPlayer()
+    const now = 1_760_000_000
+
+    // Claimed via Discord with no email and no username
+    await db.execute({
+      sql: `INSERT INTO user (id, display_name, is_admin, email, username)
+            VALUES ('u-discord-no-id', 'Ghost', 0, NULL, NULL)`,
+      args: [],
+    })
+    await db.execute({
+      sql: `INSERT INTO account (id, account_id, provider_id, user_id)
+            VALUES ('acc-discord-no-id', 'discord-no-id', 'discord', 'u-discord-no-id')`,
+      args: [],
+    })
+
+    // Claimed via Discord with an email only (no username)
+    await db.execute({
+      sql: `INSERT INTO user (id, display_name, is_admin, email, username)
+            VALUES ('u-discord-email', 'Dana', 0, 'dana@example.com', NULL)`,
+      args: [],
+    })
+    await db.execute({
+      sql: `INSERT INTO account (id, account_id, provider_id, user_id)
+            VALUES ('acc-discord-email', 'discord-email', 'discord', 'u-discord-email')`,
+      args: [],
+    })
+
+    const listed = await listClaimedUsersForAdmin(db, adminAuth)
+    expect(listed.status).toBe('ok')
+    if (listed.status !== 'ok') return
+    const listedIds = listed.users.map((u) => u.id)
+    expect(listedIds).not.toContain('u-discord-no-id')
+    expect(listedIds).toContain('u-discord-email')
+
+    const rejected = await generateAdminPasswordResetLink(db, adminAuth, {
+      targetUserId: 'u-discord-no-id',
+      origin: 'https://nflvibes.app',
+      now,
+    })
+    expect(rejected.status).toBe('no_identifier')
+
+    const allowed = await generateAdminPasswordResetLink(db, adminAuth, {
+      targetUserId: 'u-discord-email',
+      origin: 'https://nflvibes.app',
+      now,
+    })
+    expect(allowed.status).toBe('ok')
+  })
 })
 
 describe('inspectPasswordResetToken', () => {

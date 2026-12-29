@@ -19,8 +19,10 @@ import { AlertTriangle, Check, ChevronDown, Info, TableProperties } from 'lucide
 import { useMemo, useState } from 'react'
 import { z } from 'zod'
 
+import { NoLeagueMembershipCard } from '@/components/no-league-membership-card'
 import { readRequestAuth } from '@/lib/auth-cookie'
 import { buildLoginRedirectTarget } from '@/lib/auth-helpers'
+import { resolveAuthSession } from '@/lib/auth-session'
 import { db } from '@/lib/db'
 import {
   ACTUAL_STANDINGS_VIEW,
@@ -48,10 +50,22 @@ const loadStandings = createServerFn({ method: 'GET' })
       .parse(input),
   )
   .handler(async ({ data }) => {
-    return loadProjectedStandings(db, {
-      ...readRequestAuth(),
+    const auth = readRequestAuth()
+    const result = await loadProjectedStandings(db, {
+      ...auth,
       playerId: data.playerId,
     })
+    if (result.status === 'unauthorized') {
+      const session = await resolveAuthSession(db, auth)
+      if (session.status === 'authenticated') {
+        return {
+          status: 'no_league' as const,
+          displayName: session.user.displayName,
+          isAdmin: session.user.isAdmin,
+        }
+      }
+    }
+    return result
   })
 
 export const Route = createFileRoute('/standings')({
@@ -802,6 +816,10 @@ function ProjectedStandingsView({
 function StandingsRouteComponent() {
   const data = Route.useLoaderData()
   const navigate = useNavigate({ from: Route.fullPath })
+
+  if (data.status === 'no_league') {
+    return <NoLeagueMembershipCard displayName={data.displayName} isAdmin={data.isAdmin} />
+  }
 
   return (
     <ProjectedStandingsView
