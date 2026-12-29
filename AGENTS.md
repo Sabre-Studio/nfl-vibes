@@ -4,7 +4,7 @@
 
 ### Issue tracker
 
-Issues live in GitHub Issues on `VTantillo/nfl-vibes`. See `docs/agents/issue-tracker.md`.
+Issues live in Linear under the **NFL Vibes** project (`P-SAB-4`) on team **Sabre Studio** (`SAB`). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

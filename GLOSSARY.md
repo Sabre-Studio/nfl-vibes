@@ -13,16 +13,16 @@ A private pick'em circle of Players with one leaderboard. Created by an Owner, e
 _Avoid_: Group, lobby
 
 **Invite Link**:
-A per-Player URL issued by the Owner that signs an opener's browser into that Player's User — reusable across devices and rotatable by the Owner.
-_Avoid_: Join Code (retired), invite code, claim
+A per-Player URL issued by the Owner that lets an unclaimed Player's User enter the League and claim their identity with sign-in credentials (email/username + password or Discord). Rotatable by the Owner before claim, and invalidated once claimed.
+_Avoid_: Join Code (retired), invite code
 
 **Owner**:
 The User who created a League and controls who else belongs to it.
 _Avoid_: Admin (a platform capability, not a League role), host
 
 **User**:
-A person, recognized by a browser session, who joins Leagues and picks in them.
-_Avoid_: Account (no accounts exist yet)
+A person with an authenticated identity who joins Leagues and picks in them. Appears on leaderboards and Pick History by their Display Name, separate from any sign-in handle (Username or email).
+_Avoid_: Account (reserved for auth provider links, not the person)
 
 **Player**:
 A User's standing in one League — how a person appears on that League's leaderboard. One person is a Player in every League they join.
@@ -63,7 +63,7 @@ The deadline after which no Player may add or change Picks for that Week's Games
 _Avoid_: Freeze, cutoff
 
 **Administrator**:
-A User who can write into locked Weeks and Brackets — entering or correcting Picks and Game Results for the whole app, not just a League they own.
+A User who can write into locked Weeks and Brackets — entering or correcting Picks and Game Results for the whole app, not just a League they own — and assist Users with password resets.
 
 **Record**:
 A Player's correct versus graded Picks, shown weekly and season-cumulative, with accuracy. Absent Picks are excluded, so the leaderboard ranks by points and accuracy reads only over attempted Games.
