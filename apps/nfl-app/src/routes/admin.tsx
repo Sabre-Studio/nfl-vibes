@@ -1,5 +1,6 @@
 import { createFileRoute, redirect, useNavigate, useRouter } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
+import { getRequestHeaders, getRequestProtocol } from '@tanstack/react-start/server'
 import { Button } from '@ui-sdk/react/button'
 import {
   Dialog,
@@ -18,7 +19,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from '@ui-sdk/react/popover'
-import { AlertTriangle, Check, Eye, Lock, ShieldAlert, X } from 'lucide-react'
+import { AlertTriangle, Check, Copy, Eye, KeyRound, Lock, ShieldAlert, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { z } from 'zod'
 
@@ -35,6 +36,11 @@ import {
   type AdminStagedPickItem,
   type AdminStagedResultItem,
 } from '@/lib/admin-desk-draft'
+import {
+  generateAdminPasswordResetLink,
+  listClaimedUsersForAdmin,
+  type ClaimedAdminUser,
+} from '@/lib/admin-password-reset'
 import {
   commitAdminStagedChanges,
   loadAdminDesk,
@@ -88,10 +94,38 @@ const loadAdminDeskServerFn = createServerFn({ method: 'GET' })
 
     if (desk.status === 'unauthorized') {
       const session = await resolveAuthSession(db, auth)
-      return { desk, isAuthenticated: session.status === 'authenticated' }
+      return {
+        desk,
+        claimedUsers: [] as Array<ClaimedAdminUser>,
+        isAuthenticated: session.status === 'authenticated',
+      }
     }
 
-    return { desk, isAuthenticated: true }
+    const claimedUsersResult = await listClaimedUsersForAdmin(db, auth)
+    return {
+      desk,
+      claimedUsers: claimedUsersResult.status === 'ok' ? claimedUsersResult.users : [],
+      isAuthenticated: true,
+    }
+  })
+
+const generatePasswordResetLinkServerFn = createServerFn({ method: 'POST' })
+  .validator((input: { targetUserId: string }) =>
+    z.object({ targetUserId: z.string().min(1) }).parse(input),
+  )
+  .handler(async ({ data }) => {
+    const headers = getRequestHeaders()
+    const originHeader = headers.get('origin')
+    const host = headers.get('x-forwarded-host') ?? headers.get('host')
+    const protocol = headers.get('x-forwarded-proto') ?? getRequestProtocol() ?? 'http'
+    const origin =
+      originHeader ??
+      (host ? `${protocol}://${host}` : (process.env.BETTER_AUTH_URL ?? 'http://localhost:3000'))
+
+    return generateAdminPasswordResetLink(db, readRequestAuth(), {
+      targetUserId: data.targetUserId,
+      origin,
+    })
   })
 
 const resultSnapshotSchema = z.object({
@@ -160,7 +194,7 @@ export const Route = createFileRoute('/admin')({
     phase: search.phase,
   }),
   loader: async ({ deps, location }) => {
-    const { desk, isAuthenticated } = await loadAdminDeskServerFn({
+    const { desk, claimedUsers, isAuthenticated } = await loadAdminDeskServerFn({
       data: {
         leagueId: deps.league,
         week: deps.week,
@@ -174,7 +208,7 @@ export const Route = createFileRoute('/admin')({
         search: target ? { redirect: target } : {},
       })
     }
-    return desk
+    return { desk, claimedUsers }
   },
   component: AdminDeskRouteComponent,
 })
@@ -276,7 +310,7 @@ function matchupDisplay(game: AdminDeskGame): string {
 }
 
 function AdminDeskRouteComponent() {
-  const data = Route.useLoaderData()
+  const { desk: data, claimedUsers } = Route.useLoaderData()
   const navigate = useNavigate({ from: '/admin' })
   const router = useRouter()
 
@@ -300,6 +334,7 @@ function AdminDeskRouteComponent() {
   return (
     <AdminDeskViewComponent
       data={data}
+      claimedUsers={claimedUsers}
       onSelectLeague={(leagueId) => {
         void navigate({
           search: (prev) => ({ ...prev, league: leagueId }),
@@ -322,12 +357,14 @@ function AdminDeskRouteComponent() {
 
 function AdminDeskViewComponent({
   data,
+  claimedUsers,
   onSelectLeague,
   onSelectWeek,
   onSelectPostseason,
   onRefresh,
 }: {
   data: ReadyAdminDeskData
+  claimedUsers: Array<ClaimedAdminUser>
   onSelectLeague: (leagueId: string) => void
   onSelectWeek: (week: number) => void
   onSelectPostseason: () => void
@@ -698,6 +735,9 @@ function AdminDeskViewComponent({
             })}
           </div>
         )}
+
+        {/* Password Reset Links */}
+        <AdminPasswordResetCard claimedUsers={claimedUsers} />
       </main>
 
       {/* Shared Pick Chooser Popover */}
@@ -1288,5 +1328,164 @@ function AdminPlayersByGamesGrid({
         </tbody>
       </table>
     </div>
+  )
+}
+
+function AdminPasswordResetCard({ claimedUsers }: { claimedUsers: Array<ClaimedAdminUser> }) {
+  const [generatingUserId, setGeneratingUserId] = useState<string | null>(null)
+  const [generatedLink, setGeneratedLink] = useState<{
+    userId: string
+    displayName: string
+    resetUrl: string
+    expiresAt: number
+  } | null>(null)
+  const [copied, setCopied] = useState(false)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+
+  async function handleGenerate(user: ClaimedAdminUser) {
+    if (generatingUserId) return
+    setGeneratingUserId(user.id)
+    setErrorMessage(null)
+    setCopied(false)
+
+    try {
+      const result = await generatePasswordResetLinkServerFn({
+        data: { targetUserId: user.id },
+      })
+
+      if (result.status === 'ok') {
+        setGeneratedLink({
+          userId: result.targetUser.id,
+          displayName: result.targetUser.displayName,
+          resetUrl: result.resetUrl,
+          expiresAt: result.expiresAt,
+        })
+      } else if (result.status === 'unclaimed') {
+        setErrorMessage(`${user.displayName} has not claimed their account yet.`)
+      } else if (result.status === 'not_found') {
+        setErrorMessage('That User could not be found.')
+      } else {
+        setErrorMessage('Administrator session expired or unauthorized.')
+      }
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Unable to generate password reset link.',
+      )
+    } finally {
+      setGeneratingUserId(null)
+    }
+  }
+
+  async function handleCopy(url: string) {
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopied(true)
+    } catch {
+      setErrorMessage('Could not copy automatically. Select and copy the URL manually.')
+    }
+  }
+
+  return (
+    <section className="border-border bg-card mt-10 rounded-xl border p-5 sm:p-6">
+      <div className="mb-4 flex items-center gap-2.5">
+        <span className="bg-muted text-foreground grid size-9 shrink-0 place-items-center rounded-lg">
+          <KeyRound className="size-4" aria-hidden="true" />
+        </span>
+        <div>
+          <h2 className="text-base font-bold tracking-tight">Password Reset Links</h2>
+          <p className="text-muted-foreground text-xs">
+            Mint a single-use password reset link for any claimed User. Links expire after 1 hour.
+          </p>
+        </div>
+      </div>
+
+      {errorMessage && (
+        <div
+          role="alert"
+          className="border-destructive/40 bg-destructive/10 text-destructive mb-4 rounded-lg border px-3.5 py-2.5 text-sm font-medium"
+        >
+          {errorMessage}
+        </div>
+      )}
+
+      {generatedLink && (
+        <div className="border-primary/30 bg-primary/5 mb-5 rounded-lg border p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-semibold">
+              Reset link for <span className="text-foreground">{generatedLink.displayName}</span>
+            </p>
+            <span className="text-muted-foreground font-mono text-xs">
+              Expires in 1 hour ({new Date(generatedLink.expiresAt * 1000).toLocaleTimeString()})
+            </span>
+          </div>
+          <div className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <code className="bg-background border-border text-foreground block flex-1 overflow-x-auto rounded-md border px-3 py-2 font-mono text-xs break-all">
+              {generatedLink.resetUrl}
+            </code>
+            <Button
+              type="button"
+              onClick={() => void handleCopy(generatedLink.resetUrl)}
+              className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-md px-3.5 text-xs font-semibold transition-colors"
+            >
+              {copied ? (
+                <>
+                  <Check className="size-3.5" aria-hidden="true" />
+                  <span>Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="size-3.5" aria-hidden="true" />
+                  <span>Copy link</span>
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {claimedUsers.length === 0 ? (
+        <p className="text-muted-foreground text-sm">No claimed Users yet.</p>
+      ) : (
+        <div className="border-border overflow-x-auto rounded-lg border">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead className="bg-muted/50 border-border border-b text-xs">
+              <tr>
+                <th className="px-3.5 py-2.5 font-semibold">Display Name</th>
+                <th className="px-3.5 py-2.5 font-semibold">Username</th>
+                <th className="px-3.5 py-2.5 font-semibold">Email</th>
+                <th className="px-3.5 py-2.5 text-right font-semibold">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-border/60 divide-y">
+              {claimedUsers.map((user) => {
+                const isGenerating = generatingUserId === user.id
+                return (
+                  <tr key={user.id} className="hover:bg-muted/30">
+                    <td className="px-3.5 py-2.5 font-medium">{user.displayName}</td>
+                    <td className="text-muted-foreground px-3.5 py-2.5 font-mono text-xs">
+                      {user.username ? `@${user.username}` : '—'}
+                    </td>
+                    <td className="text-muted-foreground px-3.5 py-2.5 text-xs">
+                      {user.email ?? '—'}
+                    </td>
+                    <td className="px-3.5 py-2.5 text-right">
+                      <Button
+                        type="button"
+                        disabled={generatingUserId !== null}
+                        onClick={() => void handleGenerate(user)}
+                        className="border-border hover:bg-muted inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors data-disabled:opacity-50"
+                      >
+                        <KeyRound className="size-3.5" aria-hidden="true" />
+                        <span>{isGenerating ? 'Generating…' : 'Generate reset link'}</span>
+                      </Button>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   )
 }
