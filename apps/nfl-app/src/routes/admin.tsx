@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
+import { createFileRoute, redirect, useNavigate, useRouter } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { Button } from '@ui-sdk/react/button'
 import {
@@ -47,6 +47,8 @@ import {
   type AdminWeekSummary,
 } from '@/lib/admin-picks'
 import { readRequestAuth } from '@/lib/auth-cookie'
+import { buildLoginRedirectTarget } from '@/lib/auth-helpers'
+import { resolveAuthSession } from '@/lib/auth-session'
 import type { BracketRound } from '@/lib/bracket-engine'
 import { db } from '@/lib/db'
 import type { GameResultSnapshot } from '@/lib/game-results'
@@ -77,11 +79,19 @@ const loadAdminDeskServerFn = createServerFn({ method: 'GET' })
           ? { kind: 'week', week: data.week }
           : undefined
 
-    return loadAdminDesk(db, {
-      ...readRequestAuth(),
+    const auth = readRequestAuth()
+    const desk = await loadAdminDesk(db, {
+      ...auth,
       leagueId: data.leagueId,
       view,
     })
+
+    if (desk.status === 'unauthorized') {
+      const session = await resolveAuthSession(db, auth)
+      return { desk, isAuthenticated: session.status === 'authenticated' }
+    }
+
+    return { desk, isAuthenticated: true }
   })
 
 const resultSnapshotSchema = z.object({
@@ -149,14 +159,22 @@ export const Route = createFileRoute('/admin')({
     week: search.week,
     phase: search.phase,
   }),
-  loader: async ({ deps }) => {
-    return loadAdminDeskServerFn({
+  loader: async ({ deps, location }) => {
+    const { desk, isAuthenticated } = await loadAdminDeskServerFn({
       data: {
         leagueId: deps.league,
         week: deps.week,
         phase: deps.phase,
       },
     })
+    if (desk.status === 'unauthorized' && !isAuthenticated) {
+      const target = buildLoginRedirectTarget(location)
+      throw redirect({
+        to: '/login',
+        search: target ? { redirect: target } : {},
+      })
+    }
+    return desk
   },
   component: AdminDeskRouteComponent,
 })

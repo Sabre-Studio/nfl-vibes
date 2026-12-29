@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
+import { createFileRoute, redirect, useNavigate, useRouter } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import {
   Accordion,
@@ -34,6 +34,7 @@ import { z } from 'zod'
 import { AdminReplacedPencil } from '@/components/admin-replaced-pencil'
 import { Kbd } from '@/components/ui/kbd'
 import { readRequestAuth } from '@/lib/auth-cookie'
+import { buildLoginRedirectTarget } from '@/lib/auth-helpers'
 import { db } from '@/lib/db'
 import {
   acknowledgeBlank,
@@ -111,8 +112,16 @@ const savePicksServerFn = createServerFn({ method: 'POST' })
 export const Route = createFileRoute('/picks')({
   validateSearch: picksSearchSchema,
   loaderDeps: ({ search }) => ({ week: search.week }),
-  loader: async ({ deps }) => {
-    return loadPicksServerFn({ data: { week: deps.week } })
+  loader: async ({ deps, location }) => {
+    const result = await loadPicksServerFn({ data: { week: deps.week } })
+    if (result.status === 'unauthorized') {
+      const target = buildLoginRedirectTarget(location)
+      throw redirect({
+        to: '/login',
+        search: target ? { redirect: target } : {},
+      })
+    }
+    return result
   },
   component: WeeklyPicksRouteComponent,
 })
@@ -1096,25 +1105,6 @@ function WeeklyPicksView({
 function WeeklyPicksRouteComponent() {
   const data = Route.useLoaderData()
   const navigate = useNavigate({ from: Route.fullPath })
-
-  if (data.status === 'unauthorized') {
-    return (
-      <main className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-md flex-col px-5 py-8 sm:justify-center">
-        <section className="border-border bg-card text-card-foreground border p-6 text-center sm:p-8">
-          <p className="text-muted-foreground font-mono text-xs font-semibold tracking-[0.16em] uppercase">
-            Private League
-          </p>
-          <h1 className="text-foreground mt-2 text-2xl font-black tracking-tight uppercase">
-            Invite Link required
-          </h1>
-          <p className="text-muted-foreground mt-4 text-sm leading-relaxed">
-            Open your personal Invite Link from your League&apos;s Owner to make Picks on this
-            browser.
-          </p>
-        </section>
-      </main>
-    )
-  }
 
   return (
     <WeeklyPicksView

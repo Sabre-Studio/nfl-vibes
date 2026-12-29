@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import {
@@ -20,6 +20,7 @@ import { useMemo, useState } from 'react'
 import { z } from 'zod'
 
 import { readRequestAuth } from '@/lib/auth-cookie'
+import { buildLoginRedirectTarget } from '@/lib/auth-helpers'
 import { db } from '@/lib/db'
 import {
   ACTUAL_STANDINGS_VIEW,
@@ -56,8 +57,16 @@ const loadStandings = createServerFn({ method: 'GET' })
 export const Route = createFileRoute('/standings')({
   validateSearch: standingsSearchSchema,
   loaderDeps: ({ search }) => ({ playerId: search.player }),
-  loader: async ({ deps }) => {
-    return loadStandings({ data: { playerId: deps.playerId } })
+  loader: async ({ deps, location }) => {
+    const result = await loadStandings({ data: { playerId: deps.playerId } })
+    if (result.status === 'unauthorized') {
+      const target = buildLoginRedirectTarget(location)
+      throw redirect({
+        to: '/login',
+        search: target ? { redirect: target } : {},
+      })
+    }
+    return result
   },
   component: StandingsRouteComponent,
 })
@@ -793,25 +802,6 @@ function ProjectedStandingsView({
 function StandingsRouteComponent() {
   const data = Route.useLoaderData()
   const navigate = useNavigate({ from: Route.fullPath })
-
-  if (data.status === 'unauthorized') {
-    return (
-      <main className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-md flex-col px-5 py-8 sm:justify-center">
-        <section className="border-border bg-card text-card-foreground border p-6 text-center sm:p-8">
-          <p className="text-muted-foreground font-mono text-xs font-semibold tracking-[0.16em] uppercase">
-            Private League
-          </p>
-          <h1 className="text-foreground mt-2 text-2xl font-black tracking-tight uppercase">
-            Invite Link required
-          </h1>
-          <p className="text-muted-foreground mt-4 text-sm leading-relaxed">
-            Open your personal Invite Link from your League&apos;s Owner to enter this League on
-            this browser.
-          </p>
-        </section>
-      </main>
-    )
-  }
 
   return (
     <ProjectedStandingsView
