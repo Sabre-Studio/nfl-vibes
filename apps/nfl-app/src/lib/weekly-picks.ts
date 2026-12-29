@@ -1,6 +1,7 @@
 import type { Client, Transaction } from '@libsql/client'
 
 import { cascadePostseasonPicksAfterRegularSeasonSave } from './bracket'
+import type { SessionAuthInput } from './auth-session'
 import { loadLeagueSession } from './league-session'
 import { isAdministratorReplacementReason } from './pick-history'
 import {
@@ -100,9 +101,8 @@ export type WeeklyPicksResult =
       leaguePicks: Array<LeaguePlayerWeekPicks>
     }
 
-export type LoadWeeklyPicksInput = {
+export type LoadWeeklyPicksInput = SessionAuthInput & {
   leagueId?: string
-  authCookie: string | undefined
   week?: number
   now?: Date
 }
@@ -233,7 +233,7 @@ export async function loadWeeklyPicks(
   db: Client,
   input: LoadWeeklyPicksInput,
 ): Promise<WeeklyPicksResult> {
-  const session = await loadLeagueSession(db, input.leagueId, input.authCookie)
+  const session = await loadLeagueSession(db, input.leagueId, input)
   if (session.status === 'unauthorized') {
     return { status: 'unauthorized' }
   }
@@ -428,9 +428,8 @@ export type SaveWeeklyPickEntry = {
   expectedCurrentPickId: string | null
 }
 
-export type SaveWeeklyPicksInput = {
+export type SaveWeeklyPicksInput = SessionAuthInput & {
   leagueId?: string
-  authCookie: string | undefined
   week: number
   picks: ReadonlyArray<SaveWeeklyPickEntry>
   now?: Date
@@ -452,7 +451,7 @@ export async function saveWeeklyPicks(
   db: Client,
   input: SaveWeeklyPicksInput,
 ): Promise<SaveWeeklyPicksResult> {
-  const session = await loadLeagueSession(db, input.leagueId, input.authCookie)
+  const session = await loadLeagueSession(db, input.leagueId, input)
   if (session.status === 'unauthorized') {
     return { status: 'unauthorized' }
   }

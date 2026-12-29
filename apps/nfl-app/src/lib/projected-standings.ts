@@ -1,5 +1,6 @@
 import type { Client } from '@libsql/client'
 
+import type { SessionAuthInput } from './auth-session'
 import { loadLeagueSession } from './league-session'
 import {
   attachActualDeltas,
@@ -69,9 +70,8 @@ export type ProjectedStandingsResult =
       conferences: Array<ProjectedConferenceStandings>
     }
 
-export type LoadProjectedStandingsInput = {
+export type LoadProjectedStandingsInput = SessionAuthInput & {
   leagueId?: string
-  authCookie: string | undefined
   playerId?: string
 }
 
@@ -90,7 +90,7 @@ export async function loadProjectedStandings(
   db: Client,
   input: LoadProjectedStandingsInput,
 ): Promise<ProjectedStandingsResult> {
-  const session = await loadLeagueSession(db, input.leagueId, input.authCookie)
+  const session = await loadLeagueSession(db, input.leagueId, input)
   if (session.status === 'unauthorized') {
     return { status: 'unauthorized' }
   }

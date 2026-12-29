@@ -73,20 +73,112 @@ export const dbGameResult = sqliteTable('game_result', {
 export type GameResult = typeof dbGameResult.$inferSelect
 export type NewGameResult = typeof dbGameResult.$inferInsert
 
-export const dbUser = sqliteTable('user', {
-  id: text('id').primaryKey().notNull(),
-  displayName: text('display_name').notNull(),
-  isAdmin: integer('is_admin', { mode: 'boolean' }).notNull().default(false),
-  createdAt: integer('created_at', { mode: 'timestamp' })
-    .default(sql`(unixepoch())`)
-    .notNull(),
-  updatedAt: integer('updated_at', { mode: 'timestamp' })
-    .$onUpdate(() => new Date())
-    .default(sql`(unixepoch())`)
-    .notNull(),
-})
+export const dbUser = sqliteTable(
+  'user',
+  {
+    id: text('id').primaryKey().notNull(),
+    displayName: text('display_name').notNull(),
+    email: text('email'),
+    emailVerified: integer('email_verified', { mode: 'boolean' }).default(false),
+    image: text('image'),
+    username: text('username'),
+    displayUsername: text('display_username'),
+    isAdmin: integer('is_admin', { mode: 'boolean' }).notNull().default(false),
+    createdAt: integer('created_at', { mode: 'timestamp' })
+      .default(sql`(unixepoch())`)
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp' })
+      .$onUpdate(() => new Date())
+      .default(sql`(unixepoch())`)
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex('user_email_unique').on(table.email),
+    uniqueIndex('user_username_unique').on(table.username),
+  ],
+)
 export type User = typeof dbUser.$inferSelect
 export type NewUser = typeof dbUser.$inferInsert
+
+export const dbSession = sqliteTable(
+  'session',
+  {
+    id: text('id').primaryKey().notNull(),
+    expiresAt: integer('expires_at', { mode: 'timestamp' }).notNull(),
+    token: text('token').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp' })
+      .default(sql`(unixepoch())`)
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp' })
+      .$onUpdate(() => new Date())
+      .default(sql`(unixepoch())`)
+      .notNull(),
+    ipAddress: text('ip_address'),
+    userAgent: text('user_agent'),
+    userId: text('user_id')
+      .references(() => dbUser.id, {
+        onDelete: 'cascade',
+      })
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex('session_token_unique').on(table.token),
+    index('session_user_id_idx').on(table.userId),
+  ],
+)
+export type Session = typeof dbSession.$inferSelect
+export type NewSession = typeof dbSession.$inferInsert
+
+export const dbAccount = sqliteTable(
+  'account',
+  {
+    id: text('id').primaryKey().notNull(),
+    accountId: text('account_id').notNull(),
+    providerId: text('provider_id').notNull(),
+    userId: text('user_id')
+      .references(() => dbUser.id, {
+        onDelete: 'cascade',
+      })
+      .notNull(),
+    accessToken: text('access_token'),
+    refreshToken: text('refresh_token'),
+    idToken: text('id_token'),
+    accessTokenExpiresAt: integer('access_token_expires_at', { mode: 'timestamp' }),
+    refreshTokenExpiresAt: integer('refresh_token_expires_at', { mode: 'timestamp' }),
+    scope: text('scope'),
+    password: text('password'),
+    createdAt: integer('created_at', { mode: 'timestamp' })
+      .default(sql`(unixepoch())`)
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp' })
+      .$onUpdate(() => new Date())
+      .default(sql`(unixepoch())`)
+      .notNull(),
+  },
+  (table) => [index('account_user_id_idx').on(table.userId)],
+)
+export type Account = typeof dbAccount.$inferSelect
+export type NewAccount = typeof dbAccount.$inferInsert
+
+export const dbVerification = sqliteTable(
+  'verification',
+  {
+    id: text('id').primaryKey().notNull(),
+    identifier: text('identifier').notNull(),
+    value: text('value').notNull(),
+    expiresAt: integer('expires_at', { mode: 'timestamp' }).notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp' })
+      .default(sql`(unixepoch())`)
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp' })
+      .$onUpdate(() => new Date())
+      .default(sql`(unixepoch())`)
+      .notNull(),
+  },
+  (table) => [index('verification_identifier_idx').on(table.identifier)],
+)
+export type Verification = typeof dbVerification.$inferSelect
+export type NewVerification = typeof dbVerification.$inferInsert
 
 export const dbUserSession = sqliteTable(
   'user_session',

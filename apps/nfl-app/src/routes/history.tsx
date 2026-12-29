@@ -14,7 +14,7 @@ import {
 import { useState } from 'react'
 import { z } from 'zod'
 
-import { readAuthCookie } from '@/lib/auth-cookie'
+import { readRequestAuth } from '@/lib/auth-cookie'
 import { db } from '@/lib/db'
 import {
   formatPickHistoryTimestamp,
@@ -41,7 +41,7 @@ const loadPickHistoryServerFn = createServerFn({ method: 'GET' })
   )
   .handler(async ({ data }) => {
     return loadLeaguePickHistory(db, {
-      authCookie: readAuthCookie(),
+      ...readRequestAuth(),
       playerId: data.playerId,
     })
   })

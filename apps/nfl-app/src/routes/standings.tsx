@@ -19,7 +19,7 @@ import { AlertTriangle, Check, ChevronDown, Info, TableProperties } from 'lucide
 import { useMemo, useState } from 'react'
 import { z } from 'zod'
 
-import { readAuthCookie } from '@/lib/auth-cookie'
+import { readRequestAuth } from '@/lib/auth-cookie'
 import { db } from '@/lib/db'
 import {
   ACTUAL_STANDINGS_VIEW,
@@ -48,7 +48,7 @@ const loadStandings = createServerFn({ method: 'GET' })
   )
   .handler(async ({ data }) => {
     return loadProjectedStandings(db, {
-      authCookie: readAuthCookie(),
+      ...readRequestAuth(),
       playerId: data.playerId,
     })
   })

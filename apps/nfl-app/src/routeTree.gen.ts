@@ -22,6 +22,7 @@ import { Route as PrototypeMembershipScreensRouteImport } from './routes/prototy
 import { Route as PrototypePhoneScreensRouteImport } from './routes/prototype/phone-screens'
 import { Route as PrototypePickHistoryRouteImport } from './routes/prototype/pick-history'
 import { Route as PrototypeWeeklyScreensRouteImport } from './routes/prototype/weekly-screens'
+import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -89,6 +90,11 @@ const PrototypeWeeklyScreensRoute = PrototypeWeeklyScreensRouteImport.update({
   path: '/prototype/weekly-screens',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -104,6 +110,7 @@ export interface FileRoutesByFullPath {
   '/prototype/phone-screens': typeof PrototypePhoneScreensRoute
   '/prototype/pick-history': typeof PrototypePickHistoryRoute
   '/prototype/weekly-screens': typeof PrototypeWeeklyScreensRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -119,6 +126,7 @@ export interface FileRoutesByTo {
   '/prototype/phone-screens': typeof PrototypePhoneScreensRoute
   '/prototype/pick-history': typeof PrototypePickHistoryRoute
   '/prototype/weekly-screens': typeof PrototypeWeeklyScreensRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -135,6 +143,7 @@ export interface FileRoutesById {
   '/prototype/phone-screens': typeof PrototypePhoneScreensRoute
   '/prototype/pick-history': typeof PrototypePickHistoryRoute
   '/prototype/weekly-screens': typeof PrototypeWeeklyScreensRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -152,6 +161,7 @@ export interface FileRouteTypes {
     | '/prototype/phone-screens'
     | '/prototype/pick-history'
     | '/prototype/weekly-screens'
+    | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -167,6 +177,7 @@ export interface FileRouteTypes {
     | '/prototype/phone-screens'
     | '/prototype/pick-history'
     | '/prototype/weekly-screens'
+    | '/api/auth/$'
   id:
     | '__root__'
     | '/'
@@ -182,6 +193,7 @@ export interface FileRouteTypes {
     | '/prototype/phone-screens'
     | '/prototype/pick-history'
     | '/prototype/weekly-screens'
+    | '/api/auth/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -198,6 +210,7 @@ export interface RootRouteChildren {
   PrototypePhoneScreensRoute: typeof PrototypePhoneScreensRoute
   PrototypePickHistoryRoute: typeof PrototypePickHistoryRoute
   PrototypeWeeklyScreensRoute: typeof PrototypeWeeklyScreensRoute
+  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -293,6 +306,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrototypeWeeklyScreensRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/$': {
+      id: '/api/auth/$'
+      path: '/api/auth/$'
+      fullPath: '/api/auth/$'
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -310,6 +330,7 @@ const rootRouteChildren: RootRouteChildren = {
   PrototypePhoneScreensRoute: PrototypePhoneScreensRoute,
   PrototypePickHistoryRoute: PrototypePickHistoryRoute,
   PrototypeWeeklyScreensRoute: PrototypeWeeklyScreensRoute,
+  ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

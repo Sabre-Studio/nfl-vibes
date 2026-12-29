@@ -33,7 +33,7 @@ import { z } from 'zod'
 
 import { AdminReplacedPencil } from '@/components/admin-replaced-pencil'
 import { Kbd } from '@/components/ui/kbd'
-import { readAuthCookie } from '@/lib/auth-cookie'
+import { readRequestAuth } from '@/lib/auth-cookie'
 import { db } from '@/lib/db'
 import {
   acknowledgeBlank,
@@ -72,7 +72,7 @@ const loadPicksServerFn = createServerFn({ method: 'GET' })
   )
   .handler(async ({ data }) => {
     return loadWeeklyPicks(db, {
-      authCookie: readAuthCookie(),
+      ...readRequestAuth(),
       week: data.week,
     })
   })
@@ -102,7 +102,7 @@ const savePicksServerFn = createServerFn({ method: 'POST' })
   )
   .handler(async ({ data }) => {
     return saveWeeklyPicks(db, {
-      authCookie: readAuthCookie(),
+      ...readRequestAuth(),
       week: data.week,
       picks: data.picks,
     })

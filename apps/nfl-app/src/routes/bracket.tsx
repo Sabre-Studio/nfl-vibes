@@ -31,7 +31,7 @@ import { z } from 'zod'
 
 import { AdminReplacedPencil } from '@/components/admin-replaced-pencil'
 import { BracketSlotHistoryDrawer } from '@/components/bracket-compare-sheet'
-import { readAuthCookie } from '@/lib/auth-cookie'
+import { readRequestAuth } from '@/lib/auth-cookie'
 import {
   loadProjectedBracket,
   saveBracketPick,
@@ -66,7 +66,7 @@ const loadBracketServerFn = createServerFn({ method: 'GET' })
   )
   .handler(async ({ data }) => {
     return loadProjectedBracket(db, {
-      authCookie: readAuthCookie(),
+      ...readRequestAuth(),
       playerId: data.playerId,
       opponentId: data.opponentId,
     })
@@ -84,7 +84,7 @@ const saveBracketPickServerFn = createServerFn({ method: 'POST' })
   )
   .handler(async ({ data }) => {
     return saveBracketPick(db, {
-      authCookie: readAuthCookie(),
+      ...readRequestAuth(),
       gameId: data.gameId,
       teamId: data.teamId,
       expectedCurrentPickId: data.expectedCurrentPickId,

@@ -15,13 +15,13 @@ import { useNflDevtoolsBridge } from '@/components/devtools/use-nfl-devtools'
 import { Providers } from '@/components/providers'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { loadAdminSession } from '@/lib/admin-picks'
-import { readAuthCookie } from '@/lib/auth-cookie'
+import { readRequestAuth } from '@/lib/auth-cookie'
 import { db } from '@/lib/db'
 
 import appCss from '../index.css?url'
 
 const loadNavAdminStatus = createServerFn({ method: 'GET' }).handler(async () => {
-  const session = await loadAdminSession(db, readAuthCookie())
+  const session = await loadAdminSession(db, readRequestAuth())
   return { isAdmin: session.status === 'admin' }
 })
 

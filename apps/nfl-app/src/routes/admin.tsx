@@ -46,7 +46,7 @@ import {
   type AdminWeekState,
   type AdminWeekSummary,
 } from '@/lib/admin-picks'
-import { readAuthCookie } from '@/lib/auth-cookie'
+import { readRequestAuth } from '@/lib/auth-cookie'
 import type { BracketRound } from '@/lib/bracket-engine'
 import { db } from '@/lib/db'
 import type { GameResultSnapshot } from '@/lib/game-results'
@@ -78,7 +78,7 @@ const loadAdminDeskServerFn = createServerFn({ method: 'GET' })
           : undefined
 
     return loadAdminDesk(db, {
-      authCookie: readAuthCookie(),
+      ...readRequestAuth(),
       leagueId: data.leagueId,
       view,
     })
@@ -136,7 +136,7 @@ const commitAdminChangesServerFn = createServerFn({ method: 'POST' })
   )
   .handler(async ({ data }) => {
     return commitAdminStagedChanges(db, {
-      authCookie: readAuthCookie(),
+      ...readRequestAuth(),
       pickWrites: data.pickWrites,
       resultWrites: data.resultWrites,
     })

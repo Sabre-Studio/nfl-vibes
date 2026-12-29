@@ -1,4 +1,9 @@
-import { getCookie, getRequestProtocol, setCookie } from '@tanstack/react-start/server'
+import {
+  getCookie,
+  getRequestHeaders,
+  getRequestProtocol,
+  setCookie,
+} from '@tanstack/react-start/server'
 
 export const AUTH_COOKIE_NAME = 'nfl_vibes_auth'
 
@@ -16,6 +21,13 @@ export function buildAuthCookieOptions(secure: boolean) {
 
 export function readAuthCookie(): string | undefined {
   return getCookie(AUTH_COOKIE_NAME)
+}
+
+export function readRequestAuth(): { headers: Headers; authCookie: string | undefined } {
+  return {
+    headers: getRequestHeaders(),
+    authCookie: readAuthCookie(),
+  }
 }
 
 export function writeAuthCookie(token: string): void {

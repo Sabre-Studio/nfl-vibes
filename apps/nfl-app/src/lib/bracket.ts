@@ -22,6 +22,7 @@ import {
   type BracketTeamSlot,
   type PostseasonGameRowInput,
 } from './bracket-engine'
+import type { SessionAuthInput } from './auth-session'
 import { loadLeagueSession } from './league-session'
 import {
   isAdministratorReplacementReason,
@@ -197,9 +198,8 @@ export type ProjectedBracketResult =
       slots: Array<BracketSlotView>
     }
 
-export type LoadProjectedBracketInput = {
+export type LoadProjectedBracketInput = SessionAuthInput & {
   leagueId?: string
-  authCookie: string | undefined
   playerId?: string
   opponentId?: string
   now?: Date
@@ -349,7 +349,7 @@ export async function loadProjectedBracket(
   db: Client,
   input: LoadProjectedBracketInput,
 ): Promise<ProjectedBracketResult> {
-  const session = await loadLeagueSession(db, input.leagueId, input.authCookie)
+  const session = await loadLeagueSession(db, input.leagueId, input)
   if (session.status === 'unauthorized') {
     return { status: 'unauthorized' }
   }
@@ -785,9 +785,8 @@ export async function loadProjectedBracket(
   }
 }
 
-export type SaveBracketPickInput = {
+export type SaveBracketPickInput = SessionAuthInput & {
   leagueId?: string
-  authCookie: string | undefined
   gameId: string
   teamId: string
   expectedCurrentPickId: string | null
@@ -819,7 +818,7 @@ export async function saveBracketPick(
   db: Client,
   input: SaveBracketPickInput,
 ): Promise<SaveBracketPickResult> {
-  const session = await loadLeagueSession(db, input.leagueId, input.authCookie)
+  const session = await loadLeagueSession(db, input.leagueId, input)
   if (session.status === 'unauthorized') {
     return { status: 'unauthorized' }
   }
