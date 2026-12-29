@@ -1,5 +1,6 @@
 import type { Client } from '@libsql/client'
 
+import type { SessionAuthInput } from './auth-session'
 import { loadLeagueSession } from './league-session'
 import { isAdministratorReplacementReason } from './pick-history'
 import getLeagueCurrentPicks from './queries/get-league-current-picks.sql'
@@ -91,9 +92,8 @@ export type LeagueLeaderboardResult =
       seasonStandings: Array<LeaderboardStanding>
     }
 
-export type LoadLeagueLeaderboardInput = {
+export type LoadLeagueLeaderboardInput = SessionAuthInput & {
   leagueId?: string
-  authCookie: string | undefined
   week?: number
   lockedWeeks?: ReadonlyArray<number>
 }
@@ -203,7 +203,7 @@ export async function loadLeagueLeaderboard(
   db: Client,
   input: LoadLeagueLeaderboardInput,
 ): Promise<LeagueLeaderboardResult> {
-  const session = await loadLeagueSession(db, input.leagueId, input.authCookie)
+  const session = await loadLeagueSession(db, input.leagueId, input)
   if (session.status === 'unauthorized') {
     return { status: 'unauthorized' }
   }

@@ -113,6 +113,7 @@ describe('join route behavior', () => {
     ])
     const expectedView = {
       status: 'player' as const,
+      authMethod: 'legacy' as const,
       leagueId: 'lg-1',
       leagueName: 'Manning men',
       currentUser: {

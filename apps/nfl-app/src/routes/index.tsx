@@ -37,7 +37,7 @@ import { useMemo, useState } from 'react'
 import { z } from 'zod'
 
 import { AdminReplacedPencil } from '@/components/admin-replaced-pencil'
-import { readAuthCookie } from '@/lib/auth-cookie'
+import { readRequestAuth } from '@/lib/auth-cookie'
 import { db } from '@/lib/db'
 import {
   loadLeagueLeaderboard,
@@ -66,7 +66,7 @@ const loadLeaderboard = createServerFn({ method: 'GET' })
   )
   .handler(async ({ data }) => {
     return loadLeagueLeaderboard(db, {
-      authCookie: readAuthCookie(),
+      ...readRequestAuth(),
       week: data.week,
     })
   })

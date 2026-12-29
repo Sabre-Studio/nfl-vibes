@@ -28,6 +28,9 @@ export async function seedLaunchFixture(db: Client) {
   await db.execute('DELETE FROM pick')
   await db.execute('DELETE FROM player')
   await db.execute('DELETE FROM league')
+  await db.execute('DELETE FROM session')
+  await db.execute('DELETE FROM account')
+  await db.execute('DELETE FROM verification')
   await db.execute('DELETE FROM user_session')
   await db.execute('DELETE FROM user')
 

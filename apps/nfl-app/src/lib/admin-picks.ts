@@ -1,6 +1,12 @@
 import type { Client, Transaction } from '@libsql/client'
 
 import {
+  resolveAuthSession,
+  type AuthMethod,
+  type SessionAuthArg,
+  type SessionAuthInput,
+} from './auth-session'
+import {
   cascadePostseasonPicksAfterBracketSave,
   cascadePostseasonPicksAfterRegularSeasonSave,
 } from './bracket'
@@ -21,7 +27,6 @@ import {
   GameResultValidationError,
   type GameResultWriteInput,
 } from './game-results'
-import { sha256Hex } from './invite-token'
 import type { PickOutcomeKind, RecordTotals } from './leaderboard'
 import { createOperationTimestampAllocator, isAdministratorReplacementReason } from './pick-history'
 import {
@@ -36,7 +41,6 @@ import {
   type ProjectionGameInput,
   type ProjectionTeamInput,
 } from './projection-engine'
-import getAdminUserByAuthHash from './queries/get-admin-user-by-auth-hash.sql'
 import getAllLeagues from './queries/get-all-leagues.sql'
 import getLeagueCurrentPicks from './queries/get-league-current-picks.sql'
 import getLeaguePlayers from './queries/get-league-players.sql'
@@ -53,6 +57,7 @@ export type AdminSessionResult =
   | { status: 'unauthorized' }
   | {
       status: 'admin'
+      authMethod: AuthMethod
       currentUser: {
         id: string
         displayName: string
@@ -155,8 +160,7 @@ export type AdminDeskResult =
       allTeams: Array<AdminTeamOption>
     }
 
-export type LoadAdminDeskInput = {
-  authCookie: string | undefined
+export type LoadAdminDeskInput = SessionAuthInput & {
   leagueId?: string
   view?: AdminDeskView
   now?: Date
@@ -170,14 +174,12 @@ export type AdminStagedPickWrite = {
   expectedCurrentPickId: string | null
 }
 
-export type CommitAdminStagedPicksInput = {
-  authCookie: string | undefined
+export type CommitAdminStagedPicksInput = SessionAuthInput & {
   writes: ReadonlyArray<AdminStagedPickWrite>
   now?: Date
 }
 
-export type CommitAdminStagedChangesInput = {
-  authCookie: string | undefined
+export type CommitAdminStagedChangesInput = SessionAuthInput & {
   pickWrites?: ReadonlyArray<AdminStagedPickWrite>
   resultWrites?: ReadonlyArray<GameResultWriteInput>
   now?: Date
@@ -290,21 +292,19 @@ function applyCompetitionRanks(rows: Array<AdminDeskPlayerRow>): Array<AdminDesk
 
 export async function loadAdminSession(
   db: Client,
-  authCookie: string | undefined,
+  authInput: SessionAuthArg,
 ): Promise<AdminSessionResult> {
-  if (!authCookie) return { status: 'unauthorized' }
-
-  const authHash = await sha256Hex(authCookie)
-  const row = await getAdminUserByAuthHash.run(db, { auth_token_hash: authHash })
-  if (!row || !row.is_admin) {
+  const resolved = await resolveAuthSession(db, authInput)
+  if (resolved.status === 'unauthenticated' || !resolved.user.isAdmin) {
     return { status: 'unauthorized' }
   }
 
   return {
     status: 'admin',
+    authMethod: resolved.authMethod,
     currentUser: {
-      id: row.id,
-      displayName: row.display_name,
+      id: resolved.user.id,
+      displayName: resolved.user.displayName,
     },
   }
 }
@@ -313,7 +313,7 @@ export async function loadAdminDesk(
   db: Client,
   input: LoadAdminDeskInput,
 ): Promise<AdminDeskResult> {
-  const session = await loadAdminSession(db, input.authCookie)
+  const session = await loadAdminSession(db, input)
   if (session.status === 'unauthorized') {
     return { status: 'unauthorized' }
   }
@@ -828,7 +828,9 @@ export async function commitAdminStagedPicks(
   input: CommitAdminStagedPicksInput,
 ): Promise<CommitAdminStagedPicksResult> {
   return commitAdminStagedChanges(db, {
+    headers: input.headers,
     authCookie: input.authCookie,
+    authInstance: input.authInstance,
     pickWrites: input.writes,
     resultWrites: [],
     now: input.now,
@@ -839,7 +841,7 @@ export async function commitAdminStagedChanges(
   db: Client,
   input: CommitAdminStagedChangesInput,
 ): Promise<CommitAdminStagedPicksResult> {
-  const session = await loadAdminSession(db, input.authCookie)
+  const session = await loadAdminSession(db, input)
   if (session.status === 'unauthorized') {
     return { status: 'unauthorized' }
   }

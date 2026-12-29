@@ -1,6 +1,7 @@
 import type { Client } from '@libsql/client'
 
 import { getPostseasonSlotDefinitions, type BracketRound } from './bracket-engine'
+import type { SessionAuthInput } from './auth-session'
 import { loadLeagueSession } from './league-session'
 import getLeaguePickContext from './queries/get-league-pick-context.sql'
 import getLeaguePickHistory from './queries/get-league-pick-history.sql'
@@ -548,8 +549,7 @@ export type PickHistoryPlayer = {
   isCurrentUser: boolean
 }
 
-export type LoadLeaguePickHistoryInput = {
-  authCookie: string | undefined
+export type LoadLeaguePickHistoryInput = SessionAuthInput & {
   leagueId?: string
   playerId?: string
 }
@@ -571,7 +571,7 @@ export async function loadLeaguePickHistory(
   db: Client,
   input: LoadLeaguePickHistoryInput,
 ): Promise<LeaguePickHistoryResult> {
-  const session = await loadLeagueSession(db, input.leagueId, input.authCookie)
+  const session = await loadLeagueSession(db, input.leagueId, input)
   if (session.status === 'unauthorized') {
     return { status: 'unauthorized' }
   }

@@ -1,5 +1,6 @@
 import { db } from '../db/client'
 import {
+  dbAccount,
   dbGameResult,
   dbLeague,
   dbPick,
@@ -8,8 +9,10 @@ import {
   dbRefDivisionTeam,
   dbRefGame,
   dbRefTeam,
+  dbSession,
   dbUser,
   dbUserSession,
+  dbVerification,
 } from '../db/schema'
 
 type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
@@ -23,6 +26,9 @@ export async function clearDb(tx: DbTx) {
   await tx.delete(dbRefTeam).run()
   await tx.delete(dbPlayer).run()
   await tx.delete(dbLeague).run()
+  await tx.delete(dbSession).run()
+  await tx.delete(dbAccount).run()
+  await tx.delete(dbVerification).run()
   await tx.delete(dbUserSession).run()
   await tx.delete(dbUser).run()
 }
