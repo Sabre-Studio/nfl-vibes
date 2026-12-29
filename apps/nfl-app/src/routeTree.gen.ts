@@ -26,6 +26,7 @@ import { Route as PrototypePickHistoryRouteImport } from './routes/prototype/pic
 import { Route as PrototypeWeeklyScreensRouteImport } from './routes/prototype/weekly-screens'
 import { Route as ResetPasswordTokenRouteImport } from './routes/reset-password/$token'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiAuthClaimDiscordCallbackRouteImport } from './routes/api/auth/claim/discord/callback'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -113,6 +114,12 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthClaimDiscordCallbackRoute =
+  ApiAuthClaimDiscordCallbackRouteImport.update({
+    id: '/api/auth/claim/discord/callback',
+    path: '/api/auth/claim/discord/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -132,6 +139,7 @@ export interface FileRoutesByFullPath {
   '/prototype/weekly-screens': typeof PrototypeWeeklyScreensRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/auth/claim/discord/callback': typeof ApiAuthClaimDiscordCallbackRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -151,6 +159,7 @@ export interface FileRoutesByTo {
   '/prototype/weekly-screens': typeof PrototypeWeeklyScreensRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/auth/claim/discord/callback': typeof ApiAuthClaimDiscordCallbackRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -171,6 +180,7 @@ export interface FileRoutesById {
   '/prototype/weekly-screens': typeof PrototypeWeeklyScreensRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/auth/claim/discord/callback': typeof ApiAuthClaimDiscordCallbackRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -192,6 +202,7 @@ export interface FileRouteTypes {
     | '/prototype/weekly-screens'
     | '/reset-password/$token'
     | '/api/auth/$'
+    | '/api/auth/claim/discord/callback'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -211,6 +222,7 @@ export interface FileRouteTypes {
     | '/prototype/weekly-screens'
     | '/reset-password/$token'
     | '/api/auth/$'
+    | '/api/auth/claim/discord/callback'
   id:
     | '__root__'
     | '/'
@@ -230,6 +242,7 @@ export interface FileRouteTypes {
     | '/prototype/weekly-screens'
     | '/reset-password/$token'
     | '/api/auth/$'
+    | '/api/auth/claim/discord/callback'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -250,6 +263,7 @@ export interface RootRouteChildren {
   PrototypeWeeklyScreensRoute: typeof PrototypeWeeklyScreensRoute
   ResetPasswordTokenRoute: typeof ResetPasswordTokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiAuthClaimDiscordCallbackRoute: typeof ApiAuthClaimDiscordCallbackRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -373,6 +387,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/claim/discord/callback': {
+      id: '/api/auth/claim/discord/callback'
+      path: '/api/auth/claim/discord/callback'
+      fullPath: '/api/auth/claim/discord/callback'
+      preLoaderRoute: typeof ApiAuthClaimDiscordCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -394,6 +415,7 @@ const rootRouteChildren: RootRouteChildren = {
   PrototypeWeeklyScreensRoute: PrototypeWeeklyScreensRoute,
   ResetPasswordTokenRoute: ResetPasswordTokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiAuthClaimDiscordCallbackRoute: ApiAuthClaimDiscordCallbackRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

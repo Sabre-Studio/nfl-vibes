@@ -15,7 +15,32 @@ import { db } from '@/lib/db'
 
 const loginSearchSchema = z.object({
   redirect: z.string().optional().catch(undefined),
+  error: z.string().optional().catch(undefined),
 })
+
+function formatLoginError(errorCode: string | undefined): string | null {
+  if (!errorCode) return null
+  switch (errorCode) {
+    case 'signup_disabled':
+    case 'account_not_linked':
+    case 'discord_auth_failed':
+      return 'Discord sign-in is invite-only for existing Players. Open your personal Invite Link from your League Owner first, or sign in with a Discord account whose verified email matches your claimed Player.'
+    case 'discord_cancelled':
+      return 'Discord sign-in was cancelled. You can try again below.'
+    case 'discord_already_linked':
+      return 'That Discord account is already linked to another Player.'
+    case 'discord_email_taken':
+      return 'The email address on your Discord account is already in use by another Player.'
+    case 'discord_claim_expired':
+      return 'Your Discord sign-in session expired. Open your Invite Link and try again.'
+    case 'already_claimed':
+      return 'This Player has already been claimed. Sign in below instead.'
+    case 'discord_claim_failed':
+      return 'Unable to complete Discord sign-in. Please try again.'
+    default:
+      return 'Unable to sign in with Discord. NFL Vibes is invite-only for existing Players.'
+  }
+}
 
 const loadLoginSessionServerFn = createServerFn({ method: 'GET' }).handler(async () => {
   return loadNavSessionStatus(db, readRequestAuth())
@@ -49,11 +74,34 @@ function LoginRouteComponent() {
   const search = Route.useSearch()
   const router = useRouter()
   const safeRedirect = sanitizeRedirectPath(search.redirect)
+  const initialQueryError = formatLoginError(search.error)
 
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [errorMessage, setErrorMessage] = useState<string | null>(initialQueryError)
   const [submitting, setSubmitting] = useState(false)
+  const [discordPending, setDiscordPending] = useState(false)
+
+  async function handleDiscordSignIn() {
+    if (submitting || discordPending) return
+    setDiscordPending(true)
+    setErrorMessage(null)
+
+    try {
+      const result = await authClient.signIn.social({
+        provider: 'discord',
+        callbackURL: safeRedirect,
+        errorCallbackURL: '/login?error=discord_auth_failed',
+      })
+      if (result?.error) {
+        setErrorMessage(result.error.message || 'Unable to start Discord sign-in right now.')
+        setDiscordPending(false)
+      }
+    } catch {
+      setErrorMessage('Unable to start Discord sign-in right now. Please try again.')
+      setDiscordPending(false)
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -160,7 +208,7 @@ function LoginRouteComponent() {
 
           <Button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || discordPending}
             focusableWhenDisabled
             className="bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-ring flex h-12 w-full items-center justify-center gap-2 px-5 text-sm font-semibold tracking-wide uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 data-disabled:opacity-60"
           >
@@ -168,6 +216,24 @@ function LoginRouteComponent() {
             <ArrowRight className="size-4" aria-hidden="true" />
           </Button>
         </form>
+
+        <div className="my-5 flex items-center gap-3">
+          <div className="bg-border h-px flex-1" />
+          <span className="text-muted-foreground font-mono text-xs tracking-wider uppercase">
+            or
+          </span>
+          <div className="bg-border h-px flex-1" />
+        </div>
+
+        <Button
+          type="button"
+          onClick={handleDiscordSignIn}
+          disabled={submitting || discordPending}
+          focusableWhenDisabled
+          className="border-border bg-background text-foreground hover:bg-muted focus-visible:outline-ring flex h-12 w-full items-center justify-center gap-2 border px-5 text-sm font-semibold tracking-wide uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 data-disabled:opacity-60"
+        >
+          <span>{discordPending ? 'Redirecting to Discord…' : 'Continue with Discord'}</span>
+        </Button>
 
         <p className="text-muted-foreground mt-6 border-t pt-5 text-center text-xs leading-relaxed">
           NFL Vibes is invite-only. New Players join through a personal Invite Link from their

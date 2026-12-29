@@ -7,11 +7,37 @@ import { ArrowRight, ShieldCheck, Trophy } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { z } from 'zod'
 
-import { clearAuthCookie, readRequestAuth } from '@/lib/auth-cookie'
+import {
+  clearAuthCookie,
+  readRequestAuth,
+  readRequestOrigin,
+  writeDiscordClaimNonceCookie,
+} from '@/lib/auth-cookie'
 import { db } from '@/lib/db'
+import { startInAppDiscordClaim } from '@/lib/discord-claim'
 import { claimInAppWithCredentials, loadInAppClaimState } from '@/lib/in-app-claim'
 
 type ClaimFormField = 'email' | 'username' | 'password'
+
+const claimSearchSchema = z.object({
+  error: z.string().optional().catch(undefined),
+})
+
+function formatClaimError(errorCode: string | undefined): string | null {
+  if (!errorCode) return null
+  switch (errorCode) {
+    case 'discord_already_linked':
+      return 'That Discord account is already linked to another Player.'
+    case 'discord_email_taken':
+      return 'The email address on your Discord account is already in use by another Player.'
+    case 'discord_claim_expired':
+      return 'Your Discord sign-in session expired. Please try again.'
+    case 'discord_claim_failed':
+      return 'Unable to complete Discord sign-in. Please try again.'
+    default:
+      return 'Unable to complete Discord sign-in. Please try again.'
+  }
+}
 
 const loadInAppClaimServerFn = createServerFn({ method: 'GET' }).handler(async () => {
   return loadInAppClaimState(db, readRequestAuth())
@@ -48,7 +74,24 @@ const claimInAppServerFn = createServerFn({ method: 'POST' })
     return result
   })
 
+const startInAppDiscordClaimServerFn = createServerFn({ method: 'POST' }).handler(async () => {
+  const result = await startInAppDiscordClaim(db, readRequestAuth(), {
+    origin: readRequestOrigin(),
+  })
+
+  if (result.status === 'ok') {
+    writeDiscordClaimNonceCookie(result.nonceCookieValue)
+    return {
+      status: 'ok' as const,
+      authorizeUrl: result.authorizeUrl,
+    }
+  }
+
+  return result
+})
+
 export const Route = createFileRoute('/claim')({
+  validateSearch: claimSearchSchema,
   loader: async () => {
     const state = await loadInAppClaimServerFn()
     if (state.status === 'unauthenticated') {
@@ -75,14 +118,51 @@ function BrandMark() {
 
 function ClaimRouteComponent() {
   const user = Route.useLoaderData()
+  const search = Route.useSearch()
   const router = useRouter()
 
   const [email, setEmail] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<ClaimFormField, string>>>({})
-  const [formError, setFormError] = useState<string | null>(null)
+  const [formError, setFormError] = useState<string | null>(formatClaimError(search.error))
   const [submitting, setSubmitting] = useState(false)
+  const [discordPending, setDiscordPending] = useState(false)
+
+  async function handleDiscordClaim() {
+    if (submitting || discordPending) return
+    setDiscordPending(true)
+    setFieldErrors({})
+    setFormError(null)
+
+    try {
+      const result = await startInAppDiscordClaimServerFn()
+      switch (result.status) {
+        case 'ok':
+          window.location.assign(result.authorizeUrl)
+          return
+        case 'already_claimed':
+          await router.invalidate()
+          await router.navigate({ to: '/' })
+          return
+        case 'unauthenticated':
+          await router.invalidate()
+          await router.navigate({ to: '/login' })
+          return
+        case 'not_configured':
+          setFormError(result.message)
+          setDiscordPending(false)
+          return
+        default: {
+          const exhaustive: never = result
+          throw new Error(`Unhandled Discord claim status: ${String(exhaustive)}`)
+        }
+      }
+    } catch {
+      setFormError('Unable to start Discord sign-in right now. Please try again.')
+      setDiscordPending(false)
+    }
+  }
 
   function clearFieldError(field: ClaimFormField) {
     if (fieldErrors[field]) {
@@ -97,7 +177,7 @@ function ClaimRouteComponent() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (submitting) return
+    if (submitting || discordPending) return
 
     if (!email.trim()) {
       setFieldErrors({ email: 'Enter a valid email address.' })
@@ -269,7 +349,7 @@ function ClaimRouteComponent() {
 
           <Button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || discordPending}
             focusableWhenDisabled
             className="bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-ring flex h-12 w-full items-center justify-center gap-2 px-5 text-sm font-semibold tracking-wide uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 data-disabled:opacity-60"
           >
@@ -277,6 +357,24 @@ function ClaimRouteComponent() {
             <ArrowRight className="size-4" aria-hidden="true" />
           </Button>
         </form>
+
+        <div className="my-5 flex items-center gap-3">
+          <div className="bg-border h-px flex-1" />
+          <span className="text-muted-foreground font-mono text-xs tracking-wider uppercase">
+            or
+          </span>
+          <div className="bg-border h-px flex-1" />
+        </div>
+
+        <Button
+          type="button"
+          onClick={handleDiscordClaim}
+          disabled={submitting || discordPending}
+          focusableWhenDisabled
+          className="border-border bg-background text-foreground hover:bg-muted focus-visible:outline-ring flex h-12 w-full items-center justify-center gap-2 border px-5 text-sm font-semibold tracking-wide uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 data-disabled:opacity-60"
+        >
+          <span>{discordPending ? 'Redirecting to Discord…' : 'Continue with Discord'}</span>
+        </Button>
       </section>
     </main>
   )
