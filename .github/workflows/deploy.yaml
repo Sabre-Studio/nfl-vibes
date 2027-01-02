@@ -25,7 +25,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up EarthBuild
-        uses: earthbuild/actions-setup@v1
+        uses: EarthBuild/actions-setup@e11e36ffea530484da8a4e5a4bd17d69de480786
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
