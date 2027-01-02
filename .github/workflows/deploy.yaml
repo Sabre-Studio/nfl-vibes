@@ -1,0 +1,63 @@
+# .github/workflows/deploy.yml
+name: CI & Deploy (NFL Picks)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Cancel superseded PR runs to save GitHub Pro minutes,
+# but NEVER cancel an in-flight production deploy while swapping the /data SQLite volume.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FLY_APP: sabre-nfl-picks
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up EarthBuild
+        uses: earthbuild/actions-setup@v1
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Runs on BOTH PRs and pushes to main:
+      # fmt:check, oxlint, pkgs/db tests, apps/nfl-app tests, vite build + reylo validation, tsc
+      - name: Run containerized checks & tests
+        run: earth --ci +check
+
+      # Everything below runs ONLY on pushes to main
+      - name: Set up flyctl
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Authenticate Docker with Fly Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl auth docker
+
+      - name: Build & push production image to registry.fly.io
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          earth --ci --push \
+            --remote-cache registry.fly.io/${FLY_APP}:cache \
+            +docker --tag=${GITHUB_SHA::7}
+
+      - name: Deploy image to Fly.io
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          flyctl deploy \
+            --config fly.toml \
+            --image registry.fly.io/${FLY_APP}:${GITHUB_SHA::7} \
+            --ha=false

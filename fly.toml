@@ -1,0 +1,26 @@
+app = "sabre-nfl-picks"
+primary_region = "sjc"
+
+[build]
+image = "registry.fly.io/sabre-nfl-picks:latest"
+
+[env]
+NODE_ENV = "production"
+HOST = "0.0.0.0"
+PORT = "3001"
+DATABASE_URL = "file:/data/nfl.db"
+
+[[mounts]]
+source = "nfl_picks_data"
+destination = "/data"
+
+[http_service]
+internal_port = 3001
+force_https = true
+auto_stop_machines = "stop"
+auto_start_machines = true
+min_machines_running = 0 # set to 1 during Thu/Sun NFL windows if you want 0ms cold-wake, 0 in offseason
+
+[[vm]]
+size = "shared-cpu-1x"
+memory = "256mb"

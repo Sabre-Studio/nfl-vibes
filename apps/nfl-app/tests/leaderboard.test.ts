@@ -588,7 +588,7 @@ describe('league leaderboard read model', () => {
       expect(board.status).toBe('ready')
       if (board.status !== 'ready') throw new Error('expected ready')
 
-      expect(board.leagueName).toBe('Manning men')
+      expect(board.leagueName).toBe("We goonin' now bois")
       expect(board.season).toBe(2026)
       expect(board.defaultWeek).toBe(13)
       expect(board.selectedWeek).toBe(13)
