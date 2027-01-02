@@ -40,4 +40,4 @@ docker:
     EXPOSE 3001
     CMD ["node", ".output/server/index.mjs"]
     ARG tag=latest
-    SAVE IMAGE --push registry.fly.io/sabre-nfl-vibes:${tag}
+    SAVE IMAGE --push registry.fly.io/sabre-nfl-picks:${tag}
